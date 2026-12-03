@@ -18,6 +18,9 @@ const CELL_COUNT = SIZE * SIZE
 // 每个数字 advance 0.6958 em，0~9 里最高的墨迹 0.755 em。字号档位按这两项反算填充率。
 const DIGIT_ADVANCE = 0.6958
 const DIGIT_INK_HEIGHT = 0.755
+// 平缓版档位：n1 档覆盖 1~2 位（按 2 位算宽度），n2~n5 分别对应 3/4/5/6 位。
+const TIER_DIGITS = [2, 3, 4, 5, 6]
+const TIER_LABEL = ['n1–n2', 'n3', 'n4', 'n5', 'n6']
 
 function assertClose(actual, expected, message) {
   assert.ok(Math.abs(actual - expected) < 0.05, `${message}：期望 ${expected}，实得 ${actual}`)
@@ -274,25 +277,25 @@ test('CSS 几何族与 GEOMETRY 表逐格一致，且格子不溢出面板', () 
     assert.equal(cssPx(`${prefix}-cell`, 'height'), spec.cell, `${prefix} 格子高`)
     assert.equal(cssPx(`${prefix}-cell`, 'border-radius'), spec.radius, `${prefix} 圆角`)
     assert.equal(cssPx(`${prefix}-cell`, 'line-height'), spec.cell, `${prefix} 行高应等于格子高`)
-    assert.equal(spec.fonts.length, 6, `${prefix} 字号档位应有 6 档（1~6 位数）`)
-    assertClose(cssPx(`${prefix}-cell`, 'font-size'), spec.fonts[0], `${prefix} 基础字号即 1 位数号`)
+    assert.equal(spec.fonts.length, 5, `${prefix} 字号档位应为 5 档（n1–n2 合并 + n3~n6）`)
+    assertClose(cssPx(`${prefix}-cell`, 'font-size'), spec.fonts[0], `${prefix} 基础字号即 n1–n2 档`)
 
-    // 字号档位必须与实测判据一致：最宽字符串（n 个 8）墨迹宽占格子内宽 88%~92%，
-    // 墨迹高不超过 cell−6px；1 位数受竖向约束，只校验不超宽。字体为 DejaVu Sans Bold，
-    // 度量（advance 0.6958 em / 墨迹高 0.755 em）由 scripts/fit-tile-font.py 实测。
-    for (let tier = 1; tier <= 6; tier++) {
+    // 档位判据（平缓版）：n1–n2 合并一档，1 位与 2 位同字号；n3~n6 逐档递减且相邻比 ≤1.4；
+    // 任何一档的墨迹宽（按该档最宽串 n 个 8）≤ 格子内宽 cell−2，墨迹高 ≤ cell−6。
+    // 字体为 DejaVu Sans Bold，度量（advance 0.6958 em / 墨迹高 0.755 em）由
+    // scripts/fit-tile-font.py 实测。
+    for (let tier = 1; tier <= 5; tier++) {
       const size = cssPx(`${prefix}-n${tier}`, 'font-size')
       assertClose(size, spec.fonts[tier - 1], `${prefix}-n${tier} 字号`)
       if (tier > 1) {
         assert.ok(size < spec.fonts[tier - 2], `${prefix}-n${tier} 必须比上一档更小`)
+        assert.ok(spec.fonts[tier - 2] / size <= 1.4, `${prefix}-n${tier} 与上一档比值超过 1.4，出现断崖`)
       }
-      const inkWidth = size * tier * DIGIT_ADVANCE
+      const digits = TIER_DIGITS[tier - 1]
+      const inkWidth = size * digits * DIGIT_ADVANCE
       const inkHeight = size * DIGIT_INK_HEIGHT
       const innerWidth = spec.cell - 2
-      assert.ok(inkWidth <= 0.92 * innerWidth, `${prefix}-n${tier} 墨迹宽超过格子内宽`)
-      if (tier > 1) {
-        assert.ok(inkWidth >= 0.88 * innerWidth, `${prefix}-n${tier} 填充率不足 88%`)
-      }
+      assert.ok(inkWidth <= innerWidth, `${prefix}-n${tier} 墨迹宽超过格子内宽`)
       assert.ok(inkHeight <= spec.cell - 6, `${prefix}-n${tier} 墨迹高顶到格子边缘`)
     }
 
@@ -304,6 +307,18 @@ test('CSS 几何族与 GEOMETRY 表逐格一致，且格子不溢出面板', () 
     assert.equal(boardWidth - spec.cols[SIZE - 1] - spec.cell, spec.cols[0], `${prefix} 左右留白不对称`)
     assert.equal(boardHeight - spec.rows[SIZE - 1] - spec.cell, spec.rows[0], `${prefix} 上下留白不对称`)
     assert.ok(spec.cell >= 30, `${prefix} 格子过窄`)
+  }
+
+  // 同一档位在三套布局上的填充率必须接近（±3 个百分点），同比缩放的视觉才统一。
+  for (let tier = 1; tier <= 5; tier++) {
+    const digits = TIER_DIGITS[tier - 1]
+    const fills = LAYOUTS.map(layout => {
+      const spec = geometry[layout.name]
+      const size = cssPx(`${layout.prefix}-n${tier}`, 'font-size')
+      return size * digits * DIGIT_ADVANCE / (spec.cell - 2)
+    })
+    const spread = Math.max(...fills) - Math.min(...fills)
+    assert.ok(spread <= 0.03, `${TIER_LABEL[tier - 1]} 跨布局填充率差 ${(spread * 100).toFixed(1)}% 超过 3 个百分点`)
   }
 })
 
