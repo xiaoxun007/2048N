@@ -1,9 +1,9 @@
 {
-  "package": "me.cjack.b2048n",
-  "name": "2048N",
-  "versionName": "1.2.0",
-  "description": "深度性能优化与拓展完善版本",
-  "versionCode": 114520,
+  "package": "me.cjack.b2048n5x5",
+  "name": "2048N 5x5",
+  "versionName": "1.2.0-gh1",
+  "description": "2048N 5x5 · 25 格棋盘",
+  "versionCode": 114521,
   "minPlatformVersion": 1000,
   "icon": "/common/logo.png",
   "deviceTypeList": [

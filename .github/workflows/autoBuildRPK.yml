@@ -62,7 +62,7 @@ jobs:
             echo "::warning::Key pair mismatch (proceeding with unsigned build)"
           fi
 
-      # 6. 生成签名配置（脚本会把它拷进每个变体 staging 目录）
+      # 6. 生成签名配置
       - name: Write aiot signing config
         run: |
           cat > aiot.config.js <<EOF
@@ -74,43 +74,34 @@ jobs:
           }
           EOF
 
-      # 7. 一次构建两个变体（classic 4×4 / x5 5×5）
-      - name: Build both variants
-        run: npm run build:variants
-
-      # 8. 导出两个变体的 artifact 名与 RPK 路径（版本号取自 variants.json）
-      - name: Export variant artifact names
+      # 7. 单包构建 5×5 版本（版本号取自 tag）
+      - name: Build single 5x5 RPK
         run: |
-          python3 - <<'PY'
-          import json
-          import os
-          from pathlib import Path
+          VERSION="${GITHUB_REF#refs/tags/v}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          npm run build
 
-          variants = json.loads(Path("scripts/variants.json").read_text(encoding="utf-8"))
-          lines = []
-          for key, meta in variants.items():
-              stem = Path(meta["artifacts"]).name
-              name = f"{stem}-v{meta['versionName']}"
-              lines.append(f"{key.upper()}_ARTIFACT={name}")
-              lines.append(f"{key.upper()}_RPK={meta['artifacts']}/{name}.rpk")
-          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
-              f.write("\n".join(lines) + "\n")
-          PY
+          shopt -s nullglob
+          rpks=(dist/*.rpk)
+          if [ "${#rpks[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one RPK in dist/, found ${#rpks[@]}"
+            exit 1
+          fi
+          TARGET="dist/me.cjack.b2048n5x5.release.${VERSION}.rpk"
+          if [ "${rpks[0]}" != "$TARGET" ]; then
+            mv "${rpks[0]}" "$TARGET"
+          fi
+          echo "RPK_PATH=$TARGET" >> "$GITHUB_ENV"
+          echo "ARTIFACT_NAME=2048N-5x5-v${VERSION}" >> "$GITHUB_ENV"
 
-      # 9. 上传两个独立 artifact（名字带版本号）
-      - name: Upload 4x4 RPK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ env.CLASSIC_ARTIFACT }}
-          path: dist-variants/2048N-4x4/*.rpk
-
+      # 8. 上传单个带版本号的 artifact
       - name: Upload 5x5 RPK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.X5_ARTIFACT }}
-          path: dist-variants/2048N-5x5/*.rpk
+          name: ${{ env.ARTIFACT_NAME }}
+          path: ${{ env.RPK_PATH }}
 
-      # 10. 精确匹配的更新日志生成
+      # 9. 精确匹配的更新日志生成
       - name: Generate precise changelog
         id: changelog
         run: |
@@ -146,7 +137,7 @@ jobs:
           echo "$CHANGELOG_CONTENT" >> $GITHUB_ENV
           echo "EOF" >> $GITHUB_ENV
 
-      # 11. 获取构建元数据
+      # 10. 获取构建元数据
       - name: Gather metadata
         id: meta
         run: |
@@ -163,7 +154,7 @@ jobs:
           # 获取commit短ID
           echo "short_sha=$(git rev-parse --short ${{ github.sha }})" >> $GITHUB_OUTPUT
 
-      # 12. 创建格式化的GitHub Release（附带两个变体 RPK）
+      # 11. 创建格式化的GitHub Release（只附这一个 5×5 RPK）
       - name: Create Formatted Release
         uses: softprops/action-gh-release@v1
         env:
@@ -181,10 +172,8 @@ jobs:
             - 🔗 提交: [${{ steps.meta.outputs.short_sha }}](https://github.com/${{ github.repository }}/commit/${{ github.sha }})
             - 🔐 签名状态: ${{ steps.meta.outputs.sign_status }}
             - 📦 构建产物:
-              - ${{ env.CLASSIC_RPK }}
-              - ${{ env.X5_RPK }}
+              - ${{ env.RPK_PATH }}
           files: |
-            ${{ env.CLASSIC_RPK }}
-            ${{ env.X5_RPK }}
+            ${{ env.RPK_PATH }}
           draft: false
           prerelease: false

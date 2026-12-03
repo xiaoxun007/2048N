@@ -1,26 +1,23 @@
 #!/usr/bin/env python3
-"""生成并校验 2048N 两套棋盘（4×4 / 5×5）的网格底图与 5×5 图标。
+"""生成并校验 2048N 5×5（25 格）棋盘的网格底图。
 
 Vela 运行时不能靠 flex 自动分配棋盘位置：空格子是“烤”在底图里的位图，方块必须
 与底图逐格对齐，静止与 Folme 移动动画都要共用同一套坐标（见 docs/development.md）。
 几何只有一个来源 —— ``src/pages/index/index.ux`` script 段里的 ``GEOMETRY`` 表，
-本脚本直接从那里解析 4 / 5 两套尺寸，改坐标后重跑 ``gen`` 即可同步底图。
+本脚本直接从那里解析 5×5 三套布局（胶囊屏 / 矩形屏 / 手表）的逐格坐标，改坐标后
+重跑 ``gen`` 即可同步底图。
 
 子命令：
 
+    python3 scripts/board-assets.py gen [--out DIR]
+        重画 5×5 六张底图，默认输出到 ``src/common/``。
+
     python3 scripts/board-assets.py verify
-        不写文件，逐张复测两套素材格子中心与 GEOMETRY 是否对齐：
-        ``src/common/``（对应 GEOMETRY[4]）与 ``assets/board5/``（对应 GEOMETRY[5]）。
+        不写文件，逐张复测 ``src/common/`` 六张素材格子中心与 GEOMETRY 是否对齐
+        （格子中心偏差 ≤1px）。
 
-    python3 scripts/board-assets.py gen 5 [--out DIR]
-        重画 5×5 六张底图，默认输出到 ``assets/board5/``。
-    python3 scripts/board-assets.py gen 4 --out DIR
-        重画 4×4 六张底图；默认绝不覆盖 ``src/common/``，必须显式给 ``--out``。
-
-    python3 scripts/board-assets.py icons
-        生成 5×5 版图标 ``assets/board5/logo.png``（192×192 RGBA，四角透明）。
-
-依赖 Pillow（pip install pillow）。
+图标已是静态资产 ``src/common/logo.png``，不再由本脚本生成；脚本不会向 ``assets/``
+写任何文件。依赖 Pillow（pip install pillow）。
 """
 
 import argparse
@@ -29,14 +26,13 @@ import sys
 from pathlib import Path
 
 try:
-    from PIL import Image, ImageDraw, ImageFont
+    from PIL import Image, ImageDraw
 except ImportError:  # pragma: no cover - 仅用于给出可读报错
     sys.exit("需要 Pillow：pip install pillow")
 
 ROOT = Path(__file__).resolve().parent.parent
 UX_PATH = ROOT / "src" / "pages" / "index" / "index.ux"
-COMMON = ROOT / "src" / "common"          # 4×4 原版素材（只读，不得覆盖）
-BOARD5 = ROOT / "assets" / "board5"       # 5×5 素材目录
+COMMON = ROOT / "src" / "common"          # 5×5 素材目录
 
 # ---------------------------------------------------------------------------
 # 素材美术属性（量自现有产物，不属于 GEOMETRY 坐标表）：
@@ -81,7 +77,7 @@ PALETTE = {
     ("capsule", "dark"):  {"page": (0, 0, 0),       "panel": (38, 38, 38),  "cell": (49, 49, 49)},
     ("rect", "light"):    {"panel": (204, 190, 176), "cell": (222, 211, 199)},
     ("rect", "dark"):     {"panel": (36, 36, 36),   "cell": (54, 54, 54)},
-    ("watch", "light"):   {"panel": (204, 190, 176), "cell": (222, 211, 199)},
+    ("watch", "light"):  {"panel": (204, 190, 176), "cell": (222, 211, 199)},
     ("watch", "dark"):    {"panel": (36, 36, 36),   "cell": (54, 54, 54)},
 }
 
@@ -98,13 +94,8 @@ def _js_array(block, name):
     return [int(v) for v in match.group(1).split(",") if v.strip()]
 
 
-def parse_geometry():
-    """从 index.ux 的 GEOMETRY 表解析两套尺寸的逐格几何。
-
-    返回 ``{size: {layout: {cell, radius, cols, rows}}}``。
-    """
-    source = UX_PATH.read_text(encoding="utf-8")
-    anchor = source.index("const GEOMETRY")
+def _extract_brace(source, anchor):
+    """从 anchor 处的 `{` 起做花括号配对，返回 (内部文本, 结束下标)。"""
     open_brace = source.index("{", anchor)
     depth, index = 0, open_brace
     while index < len(source):
@@ -115,37 +106,56 @@ def parse_geometry():
             if depth == 0:
                 break
         index += 1
-    body = source[open_brace + 1:index]
+    return source[open_brace + 1:index], index
+
+
+def _extract_named_block(body, name):
+    """在 body 内取顶层 ``name: {...}`` 的内部文本。"""
+    match = re.search(r"\b%s\s*:\s*\{" % name, body)
+    if not match:
+        raise SystemExit("GEOMETRY 缺少 %s 布局" % name)
+    inner, _ = _extract_brace(body, match.start())
+    return inner
+
+
+def parse_geometry():
+    """从 index.ux 的 GEOMETRY 表解析 5×5 三套布局的逐格几何。
+
+    兼容两种写法：``{5: {capsule: {...}, ...}}``（数字键外层）或直接
+    ``{capsule: {...}, rect: {...}, watch: {...}}``（布局表即顶层）。
+
+    返回 ``{layout: {cell, radius, cols, rows}}``。
+    """
+    source = UX_PATH.read_text(encoding="utf-8")
+    anchor = source.index("const GEOMETRY")
+    body, _ = _extract_brace(source, anchor)
+
+    # 数字键外层：优先取 "5" 一族；没有数字键时 body 本身就是布局表。
+    if re.search(r"\b5\s*:\s*\{", body):
+        size_body = _extract_named_block(body, "5")
+    else:
+        size_body = body
 
     geometry = {}
-    for size in (4, 5):
-        size_match = re.search(r"\b%d\s*:\s*\{(.*?)\n\s{6}\}" % size, body, re.S)
-        if not size_match:
-            raise SystemExit("GEOMETRY 缺少尺寸 %d" % size)
-        size_body = size_match.group(1)
-        geometry[size] = {}
-        for layout in ("capsule", "rect", "watch"):
-            layout_match = re.search(r"%s\s*:\s*\{([^}]*)\}" % layout, size_body)
-            if not layout_match:
-                raise SystemExit("GEOMETRY[%d] 缺少 %s" % (size, layout))
-            block = layout_match.group(1)
-            cell = int(re.search(r"cell\s*:\s*(\d+)", block).group(1))
-            radius = int(re.search(r"radius\s*:\s*(\d+)", block).group(1))
-            geometry[size][layout] = {
-                "cell": cell,
-                "radius": radius,
-                "cols": _js_array(block, "cols"),
-                "rows": _js_array(block, "rows"),
-            }
+    for layout in ("capsule", "rect", "watch"):
+        block = _extract_named_block(size_body, layout)
+        cell = int(re.search(r"cell\s*:\s*(\d+)", block).group(1))
+        radius = int(re.search(r"radius\s*:\s*(\d+)", block).group(1))
+        geometry[layout] = {
+            "cell": cell,
+            "radius": radius,
+            "cols": _js_array(block, "cols"),
+            "rows": _js_array(block, "rows"),
+        }
     return geometry
 
 
 # ---------------------------------------------------------------------------
 # 绘制
 # ---------------------------------------------------------------------------
-def render(geometry, size, layout, theme):
+def render(geometry, layout, theme):
     meta = META[layout]
-    geo = geometry[size][layout]
+    geo = geometry[layout]
     scale = meta["scale"]
     width, height = meta["image"]
     colors = PALETTE[(layout, theme)]
@@ -186,18 +196,13 @@ def save_image(image, path, capsule):
     image.save(path, optimize=True)
 
 
-def cmd_gen(geometry, size, out_dir):
-    size = int(size)
-    if size not in (4, 5):
-        raise SystemExit("size 只能是 4 或 5")
-    out = Path(out_dir) if out_dir else (COMMON if size == 4 else BOARD5)
-    if size == 4 and out == COMMON and not out_dir:
-        raise SystemExit("拒绝覆盖 src/common/；4×4 重画请显式传 --out DIR")
+def cmd_gen(geometry, out_dir):
+    out = Path(out_dir) if out_dir else COMMON
     out.mkdir(parents=True, exist_ok=True)
 
     for layout, meta in META.items():
         for theme, asset in zip(("light", "dark"), meta["assets"]):
-            image = render(geometry, size, layout, theme)
+            image = render(geometry, layout, theme)
             save_image(image, out / asset, capsule=meta["full_page"])
             print("written %s/%s  %s" % (out, asset, image.size))
 
@@ -228,10 +233,10 @@ def _span_center(span):
     return (span[0] + span[1] + 1) / 2
 
 
-def _verify_one(geometry, size, folder):
+def _verify_one(geometry, folder):
     failures = []
     for layout, meta in META.items():
-        geo = geometry[size][layout]
+        geo = geometry[layout]
         scale = meta["scale"]
         panel_left, panel_top = meta["panel"][:2]
         cell = geo["cell"]
@@ -284,80 +289,32 @@ def _verify_one(geometry, size, folder):
 
 
 def cmd_verify(geometry):
-    failures = []
-    for size, folder in ((4, COMMON), (5, BOARD5)):
-        print("== GEOMETRY[%d]  %s" % (size, folder.relative_to(ROOT)))
-        failures.extend(_verify_one(geometry, size, folder))
+    print("== GEOMETRY[5]  %s" % COMMON.relative_to(ROOT))
+    failures = _verify_one(geometry, COMMON)
     if failures:
         print("\n不一致明细：")
         for failure in failures[:30]:
             print("  " + failure)
         raise SystemExit("底图与 index.ux 坐标不一致（格子中心偏差 >1px）")
-    print("\n两套共 12 张底图与 GEOMETRY 对齐（格子中心偏差 ≤1px）")
-
-
-# ---------------------------------------------------------------------------
-# 图标
-# ---------------------------------------------------------------------------
-def cmd_icons():
-    """以 4×4 原版 logo 为同画布/同主体底，右下角加高对比度「5×5」角标。"""
-    source = COMMON / "logo.png"
-    base = Image.open(source).convert("RGBA")
-    if base.size != (192, 192):
-        raise SystemExit("原版 logo 尺寸异常：%s" % (base.size,))
-
-    badge = Image.new("RGBA", base.size, (0, 0, 0, 0))
-    draw = ImageDraw.Draw(badge)
-
-    cx, cy, radius = 155, 155, 30
-    # 深棕底 + 白色字，与浅色主体和橙色 8 块都拉开对比。
-    draw.ellipse([cx - radius, cy - radius, cx + radius, cy + radius],
-                 fill=(89, 80, 63, 255))
-
-    label = "5×5"
-    font = _load_font(22)
-    text_box = draw.textbbox((0, 0), label, font=font)
-    tw, th = text_box[2] - text_box[0], text_box[3] - text_box[1]
-    draw.text((cx - tw / 2 - text_box[0], cy - th / 2 - text_box[1]),
-              label, font=font, fill=(255, 255, 255, 255))
-
-    out = Image.alpha_composite(base, badge)
-    BOARD5.mkdir(parents=True, exist_ok=True)
-    out.save(BOARD5 / "logo.png", optimize=True)
-    print("written assets/board5/logo.png  %s %s" % (out.size, out.mode))
-
-
-def _load_font(size):
-    candidates = [
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-        "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
-    ]
-    for path in candidates:
-        if Path(path).exists():
-            return ImageFont.truetype(path, size)
-    return ImageFont.load_default()
+    print("\n六张 5×5 底图与 GEOMETRY 对齐（格子中心偏差 ≤1px）")
 
 
 def main():
-    parser = argparse.ArgumentParser(description="2048N 棋盘底图 / 图标生成与校验")
+    parser = argparse.ArgumentParser(description="2048N 5×5 棋盘底图生成与校验")
     sub = parser.add_subparsers(dest="action", required=True)
 
-    p_gen = sub.add_parser("gen", help="重画指定尺寸的六张底图")
-    p_gen.add_argument("size", choices=["4", "5"], help="棋盘尺寸 4 或 5")
-    p_gen.add_argument("--out", help="输出目录（4×4 默认拒绝覆盖 src/common）")
+    p_gen = sub.add_parser("gen", help="重画 5×5 六张底图（默认输出 src/common/）")
+    p_gen.add_argument("--out", help="输出目录（默认 src/common/）")
 
-    sub.add_parser("verify", help="复测两套素材与 GEOMETRY 是否对齐（不写文件）")
-    sub.add_parser("icons", help="生成 5×5 版图标 assets/board5/logo.png")
+    sub.add_parser("verify", help="复测 src/common/ 六张素材与 GEOMETRY 是否对齐（不写文件）")
 
     args = parser.parse_args()
     geometry = parse_geometry()
 
     if args.action == "gen":
-        cmd_gen(geometry, args.size, args.out)
+        cmd_gen(geometry, args.out)
     elif args.action == "verify":
         cmd_verify(geometry)
-    elif args.action == "icons":
-        cmd_icons()
 
 
 if __name__ == "__main__":

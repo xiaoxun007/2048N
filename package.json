@@ -1,6 +1,6 @@
 {
   "name": "2048N",
-  "version": "1.2.0",
+  "version": "1.2.0-gh1",
   "description": "由上游进行二开的深度性能优化与拓展完善版本",
   "license": "AGPL-3.0-only",
   "engines": {
@@ -11,7 +11,6 @@
     "build": "aiot release --enable-jsc",
     "build:compat": "aiot release",
     "build:debug": "aiot build",
-    "build:variants": "python3 scripts/build-variants.py",
     "release": "aiot release --enable-jsc",
     "test": "node --test test/*.test.cjs",
     "emulator": "node scripts/vela-emulator.js",

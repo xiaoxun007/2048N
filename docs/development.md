@@ -21,7 +21,7 @@
    - 动画尚未完成时收到 `onHide()` / `onDestroy()`，先结算该手势并生成新方块，再立即写入最终棋盘。
    - 保存 payload 对象复用，写入请求本身必须使用独立快照并串行化；队列中只保留最新快照。
    - 兼容旧 `game_data.json` 结构。
-   - 读档要求为至少两个方块的 5×5（25 格）棋盘，方块值只能为 0 或 2 的整数次幂；恢复时最高分不得低于当前分数。旧 4×4 存档按“不可用”处理，新开一局并覆盖存档。
+   - 读档要求为至少两个方块的 5×5（25 格）棋盘，方块值只能为 0 或 2 的整数次幂；恢复时最高分不得低于当前分数。错尺寸（非 25 格）存档按“不可用”处理，新开一局并覆盖存档。
 4. 移动热路径
    - 手势方向使用 `switch`，不创建方向数组。
    - 不再做 `toLowerCase()`。
@@ -61,38 +61,33 @@ npm run emulator -- --device bandpro --once
 
 ## 已踩坑
 
-### 双变体：4×4 原版与 5×5 版共存（本地定制）
+### 5×5 单版本定制（本地定制）
 
-上游默认分支是 4×4。本仓库保持 **一份页面逻辑**，产出两个可并存的 RPK：
+本仓库只发布 **5×5（25 格）单版本**，保持一份 `src/pages/index/index.ux`，按 5×5 派生 `BOARD_SIZE` / `CELL_COUNT` / `SAVE_DIR` / `TILE_MAX`，不要复制第二份页面代码。
 
-| 变体 | 包名 | 桌面名 | 版本 | 存档目录 | 素材目录 | 棋盘 |
-| --- | --- | --- | --- | --- | --- | --- |
-| classic | `me.cjack.b2048n` | `2048N` | 1.2.0 / 114520 | `internal://files/2048` | `src/common` | 4×4（16 格） |
-| x5 | `me.cjack.b2048n5x5` | `2048N 5x5` | 1.2.0-gh1 / 114521 | `internal://files/2048x5` | `assets/board5` | 5×5（25 格） |
+| 包名 | 桌面名 | 版本（versionName / versionCode） | 存档目录 | 素材目录 | 棋盘 |
+| --- | --- | --- | --- | --- | --- |
+| `me.cjack.b2048n5x5` | `2048N 5x5` | 1.2.0-gh1 / 114521 | `internal://files/2048x5` | `src/common` | 5×5（25 格） |
 
-- 只维护一份 `src/pages/index/index.ux`：文件顶部有一行 `const VARIANT = {"key","boardSize","saveDir","tileMax"}`，`scripts/build-variants.py` 在 staging 里整行替换它，其余代码按 `BOARD_SIZE` / `CELL_COUNT` / `SAVE_DIR` / `TILE_MAX` 派生。**不要**为两个包复制两份页面代码。
-- 变体元数据只有一处：`scripts/variants.json`（包名、桌面名、版本、存档目录、素材目录、产物目录）。改包名或版本只改这里，构建脚本与测试都读它。
-- 存档隔离：两包目录不同（`2048` vs `2048x5`），即使 Vela 沙箱本身按包隔离，也显式分开，避免同机串味或换包后读到旧档。
-- 桌面区分：`src/manifest.json` 的 `icon` 字段两边都是 `/common/logo.png`，靠 staging 里换掉同名文件实现图标差异（5×5 版带 `5×5` 角标），不要改 `icon` 字段。
-- 版本号成对改：`versionName` 与 `versionCode` 必须同时改（classic 跟随上游、x5 用 `-gh{n}` 后缀），不要只改一个。
+- 与上游官方 4×4（包名 `me.cjack.b2048n`，存档 `internal://files/2048`）可同机共存：包名不同 + 存档目录不同，即使 Vela 沙箱本身按包隔离也显式分开，避免同机串味或换包后读到旧档。
+- 版本号成对改：`versionName` 与 `versionCode` 必须同时改，不能只改一个。本 fork 跟随上游主版本号追加 `-gh{n}` 后缀，上游每次升版后 `n` 从 1 重新计数。
+- 图标：`src/manifest.json` 的 `icon` 字段为 `/common/logo.png`，5×5 角标已烤进 `src/common/logo.png` 这一静态资产，不要改 `icon` 字段。
+- 同步上游流程：merge 上游 → 在冲突处按 5×5 重放本 fork 定制（棋盘尺寸、几何、素材、存档目录、包名/名称/版本）→ 重跑 `npm test` 确认通过。
 
-#### 棋盘几何表（两套尺寸）
+#### 棋盘几何表（5×5）
 
-几何的唯一来源是 `index.ux` 里的 `GEOMETRY` 表（`GEOMETRY[4]` / `GEOMETRY[5]`，每个尺寸含 `capsule` / `rect` / `watch`）。CSS 里 `.cap4-*` / `.cap5-*` 等族由这张表生成，`test/index-logic.test.cjs` 逐格校验 CSS 与表是否一致，`scripts/board-assets.py` 也从同一张表读参数画底图。
+几何的唯一来源是 `index.ux` 里的 `GEOMETRY` 表（含 `capsule` / `rect` / `watch` 三套布局）。CSS 位置族由这张表生成，`test/index-logic.test.cjs` 逐格校验 CSS 与表是否一致，`scripts/board-assets.py` 也从同一张表读参数画底图。
 
 | 尺寸 | 布局 | 棋盘盒 left/top/w×h | 格子 | 列偏移 | 行偏移 | 圆角 | 字号（基础/4 位/5 位） |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 4×4 | 胶囊屏 Band9/10/11 | 1 / 170 / 210×210 | 44 | 11,60,108,156 | 10,58,106,155 | 13 | 15 / 13 / 11 |
-| 4×4 | 矩形屏 9Pro/10Pro | 8 / 40 / 196×202 | 44 | 4,52,100,148 | 5,54,103,152 | 13 | 15 / 13 / 11 |
-| 4×4 | watch-rect 红米手表6 | 16 / 32 / 180×180 | 41 | 2,47,92,137 | 2,47,92,137 | 11 | 13 / 12 / 10 |
 | 5×5 | 胶囊屏 Band9/10/11 | 1 / 170 / 210×210 | 36 | 7,47,87,127,167 | 7,47,87,127,167 | 11 | 12 / 11 / 9 |
 | 5×5 | 矩形屏 9Pro/10Pro | 8 / 40 / 196×202 | 34 | 5,43,81,119,157 | 8,46,84,122,160 | 10 | 11 / 10 / 9 |
 | 5×5 | watch-rect 红米手表6 | 16 / 32 / 180×180 | 32 | 2,38,74,110,146 | 2,38,74,110,146 | 9 | 10 / 9 / 8 |
 
-- 列偏移可不等距（4×4 胶囊屏就是 48/49 混排，直接来自原素材实测），所以动画横向位移用「目标格偏移 − 源格偏移」，不要再改回 `(列差 × 固定步长)`，否则非等距列会逐格漂移。
-- 5 列后单格变窄，4/5 位数逐级降字号（类名 `.cap5-n4` / `.cap5-n5` 等，尺寸前缀由 `BOARD_SIZE` 拼出）。
-- 模板始终保留 25 个固定 `<text id="0..24">` 节点与 `md0..md24` / `tileClass0..tileClass24` 键（Vela 会漏刷循环模板里的动态索引）。4×4 时第 17~25 个节点不参与渲染循环，保持初始的 `square tile-light-0` 透明态，视觉上不出现多余格子，测试有专门断言。
-- 胶囊屏不再区分 Band9 的独立坐标：原 `pill-small-*` 系列已删除，Band9 与 Band10/11 共用同一套 210×210 坐标（Band9 仍保留 540 设计高的外层缩放）。
+- 列偏移可不等距，所以动画横向位移用「目标格偏移 − 源格偏移」，不要再改回 `(列差 × 固定步长)`，否则非等距列会逐格漂移。
+- 5 列后单格变窄，4/5 位数逐级降字号（类名固定为 `.cap5-n4` / `.cap5-n5`、`.rect5-n4` / `.rect5-n5`、`.watch5-n4` / `.watch5-n5`，不再由尺寸数字拼接类名）。
+- 模板始终保留 25 个固定 `<text id="0..24">` 节点与 `md0..md24` / `tileClass0..tileClass24` 键（Vela 会漏刷循环模板里的动态索引），25 个节点全部参与渲染。
+- 胶囊屏 Band9 不再有独立棋盘坐标：`pill-small-*` 只保留外层字号/间距缩放，棋盘与 Band10/11 共用同一套 210×210 坐标（Band9 仍保留 540 设计高的外层缩放）。
 
 ### 屏幕布局与资源适配
 
@@ -104,7 +99,7 @@ npm run emulator -- --device bandpro --once
 - 红米手表6（432×514）watch-rect 布局：
   - `designWidth=212` 下可视区域为 `212×252` 设计像素，Pro 的 303 高矩形布局会溢出，不能复用。
   - watch-rect 使用 180×180 棋盘、32×32 格子、列基线 2 / 步长 36（`WATCH_CELL_COL_BASE` / `WATCH_CELL_ROW_OFFSETS` / `WATCH_CELL_STEP`），方块与 Band9 一样绝对定位，避免 flex 累计取整漂移。
-  - 棋盘空格底图由 `scripts/board-assets.py gen` 生成（`bg1/bg2.png`、`rect-grid-*.png`、`watch-grid-*.png` 共 6 张，watch 为 2x 输出）。脚本用正则从 `index.ux` 解析 JS 几何常量与 CSS 坐标，改棋盘后跑一次就让 6 张底图与代码重新同源；`python3 scripts/board-assets.py verify` 再按“格子中心偏差 ≤1px”复测底图与 CSS 是否对齐。不要手改 PNG，也不要只改代码不重画底图。
+  - `src/common/` 即 5×5 素材目录：6 张网格底图（`bg1/bg2.png`、`rect-grid-*.png`、`watch-grid-*.png`，watch 为 2x 输出）由 `python3 scripts/board-assets.py gen` 重画，默认输出到 `src/common/`（可用 `--out DIR` 指定）；`python3 scripts/board-assets.py verify` 按“格子中心偏差 ≤1px”复测这 6 张底图与 `index.ux` 几何是否对齐。脚本用正则从 `index.ux` 解析 `GEOMETRY` 表，改棋盘后跑一次就让底图与代码重新同源。不要手改 PNG，也不要只改代码不重画底图；图标 `logo.png` 是静态资产，不由脚本生成。
   - watch-rect 同时置位 `isRect`，复用矩形屏的“隐藏胶囊背景图 + 网格底图”绘制方案；`watch-*` 样式统一追加在样式表末尾，靠同优先级后置规则覆盖 `rect-*` 坐标。
 
 ### Pro 动画层级
