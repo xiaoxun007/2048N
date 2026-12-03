@@ -367,8 +367,8 @@ test('数字光学居中：padding 补偿后三布局 1–6 位的 Δy/Δx 收�
 test('包名、桌面名、版本、存档目录与网格尺寸为 5×5 单包配置', () => {
   assert.equal(manifest.package, 'me.cjack.b2048n5x5')
   assert.equal(manifest.name, '2048N 5x5')
-  assert.equal(manifest.versionName, '1.2.0-gh2')
-  assert.equal(manifest.versionCode, 114522)
+  assert.equal(manifest.versionName, '1.2.0-gh3')
+  assert.equal(manifest.versionCode, 114523)
   assert.equal(manifest.description, '2048N 5x5 · 25 格棋盘')
   assert.equal(manifest.icon, '/common/logo.png')
   assert.equal(manifest.config.designWidth, 212)
@@ -664,4 +664,33 @@ test('三种布局的位移动画按 5×5 几何表计算', () => {
     assert.equal(frame.translateX, `${spec.cols[SIZE - 1] - spec.cols[0]}px`, `${config.layout} 横向位移`)
     assert.equal(frame.translateY, `${spec.rows[SIZE - 1] - spec.rows[0]}px`, `${config.layout} 纵向位移`)
   }
+})
+
+test('版本号：页面显示、manifest、package.json 三处一致', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'))
+  const constMatch = source.match(/const APP_VERSION = "([^"]+)"/)
+  assert.ok(constMatch, 'index.ux 里应有 APP_VERSION 常量')
+  assert.equal(constMatch[1], manifest.versionName, 'APP_VERSION 与 manifest.versionName 不一致')
+  assert.equal(pkg.version, manifest.versionName, 'package.json version 与 manifest.versionName 不一致')
+  // 版本号必须同步升 versionCode，不能只改名。
+  assert.ok(manifest.versionCode > 114522, 'versionCode 未随版本号递增')
+  assert.equal(manifest.versionCode, 114523, 'versionCode 应与本次升版一致')
+})
+
+test('关于页：长图与开关位图已移除，改为矢量分区列表', () => {
+  const template = source
+    .slice(0, source.indexOf('</template>'))
+    .replace(/<!--[\s\S]*?-->/g, '')
+  assert.ok(!/about\.png/.test(template), '模板里不应再引用 about.png')
+  assert.ok(!/true\.png|false\.png/.test(template), '模板里不应再引用 true/false.png')
+  assert.ok(!fs.existsSync(path.join(root, 'src', 'common', 'about.png')), 'about.png 应已删除')
+  assert.ok(!fs.existsSync(path.join(root, 'src', 'common', 'true.png')), 'true.png 应已删除')
+  assert.ok(!fs.existsSync(path.join(root, 'src', 'common', 'false.png')), 'false.png 应已删除')
+  for (const handler of ['changeMode', 'changeAni', 'changeScoreMode']) {
+    assert.ok(template.includes(`@click="${handler}"`), `关于页开关应保留 ${handler} 逻辑`)
+  }
+  for (const section of ['玩法', '设置', '关于', '致谢']) {
+    assert.ok(template.includes(`>${section}</text>`), `关于页应含「${section}」分区`)
+  }
+  assert.ok(/overlay-light|overlay-dark/.test(source), 'menu-overlay 底色应跟主题走')
 })

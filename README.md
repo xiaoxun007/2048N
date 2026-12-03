@@ -106,8 +106,10 @@
    - 动画使用真机验证后的稳定节奏：`110ms` 动画、`0.1` Folme duration、一次 DOM 提交后 `32ms` reset 延迟。
    - 动画结束后先提交最终棋盘 UI，再 reset 本轮实际动过的格子，避免无意义的全棋盘 reset。
 7. 模板与节点优化
-   - 亮/暗背景和按钮使用动态 `src`，减少重复 `if/else` 节点。
-   - 关于菜单继续使用 `if`，关闭后从 VDOM 移除长图和菜单节点。
+   - 亮/暗背景使用动态 `src`，减少重复 `if/else` 节点。
+   - 重置/撤销/ i 三个按钮改为 CSS 胶囊底板 + 矢量 `<text>`（原先是 1× 位图，在 DPR≈2.04 的矩形屏/手表上被拉伸，低亮度时按钮区发「脏」）；底板圆角、透明度与字号都由原素材实测值反推，三套布局共用一套形状，同时少 6 张 PNG。
+   - 关于菜单继续使用 `if`，关闭后从 VDOM 移除整个菜单子树。
+   - 关于页由一张 212×1069 的静态长图改成矢量分区列表（标题区 → 玩法 / 设置 / 关于 / 致谢），文字走系统字体 `<text>`、三个开关改成 CSS 轨道+圆点，底色跟主题走（亮 `#EFE5DA` / 暗 `#111111`）。信息补齐了版本号、玩法、作者/仓库与鸣谢，长图在 DPR≈2.04 的手表上放大后发糊的问题一并消失，同时少 `about.png` + `true/false.png` 三张素材。
    - 菜单滚动关闭 bounce，减少小屏设备上不必要的滚动物理开销。
    - 方块仍使用 `<text>` + CSS 绘制，不使用方块图片素材，降低资源解码和内存成本。
    - 预计算三套布局每格的位置类名以及 25 个文本/样式绑定键，所有设备刷新棋盘时复用固定字符串。
@@ -136,7 +138,7 @@
 npm run build
 ```
 
-`npm run build` 默认生成 release/JSC 包且不启用 Protobuf 二进制模板，产物输出到 `dist/` 目录，RPK 命名为 `<package>.release.<versionName>.rpk`，即 `me.cjack.b2048n5x5.release.1.2.0-gh2.rpk`。本地缺少 aiot 打包工具链或签名证书时，RPK 由 GitHub Actions CI 在打 tag 时自动构建并上传单个带版本号的 artifact。
+`npm run build` 默认生成 release/JSC 包且不启用 Protobuf 二进制模板，产物输出到 `dist/` 目录，RPK 命名为 `<package>.release.<versionName>.rpk`，即 `me.cjack.b2048n5x5.release.1.2.0-gh3.rpk`。本地缺少 aiot 打包工具链或签名证书时，RPK 由 GitHub Actions CI 在打 tag 时自动构建并上传单个带版本号的 artifact。
 
 ### 棋盘素材
 
@@ -147,7 +149,28 @@ python3 scripts/board-assets.py gen      # 重画 5×5 六张底图，默认输�
 python3 scripts/board-assets.py verify   # 只复测 src/common/ 六张底图与 index.ux 几何是否对齐
 ```
 
+### 素材体积
+
+包体里现在只剩 9 张 PNG，全部是棋盘底图、背景、返回三角与图标：
+
+| 素材 | 字节 | 说明 |
+| --- | --- | --- |
+| `logo.png` | 25,208 | 192×192 RGBA，manifest 官方唯一点名的图标规格，保持不动 |
+| `watch-grid-light/dark.png` | 7,401 / 6,308 | 红米手表6 的 5×5 棋盘底图（2× 输出） |
+| `rect-grid-light/dark.png` | 2,933 / 2,588 | 矩形屏棋盘底图 |
+| `bg1.png` / `bg2.png` | 1,712 / 1,504 | 胶囊屏亮/暗背景 |
+| `back.png` / `back_b.png` | 1,541 / 1,672 | 返回三角亮/暗 |
+
+按钮（重置/撤销/i）与关于页都已是矢量，`reset/undo/info`、`about`、`true/false` 这些位图不再是包内资源：前 6 张按钮位图连同 2× 对照版移到 `docs/legacy-buttons/`（不进包体），只作审计与对照。这一轮把 `about.png`（40,152 B）、`true.png`（1,134 B）、`false.png`（1,331 B）从包里彻底删掉，RPK 由 109,453 B 降到 70,380 B（−39,073 B / −35.7%）。
+
 `gen` 可用 `--out DIR` 指定输出目录；脚本从 `src/pages/index/index.ux` 里解析 JS 几何常量，因此底图与动画参数同源；要求 Python 3 + Pillow。图标为静态资产 `src/common/logo.png`，不由脚本生成。
+
+按钮不再是位图（见 `docs/development.md` 的「按钮位图在 DPR≈2 屏上被拉伸」一节）：历史素材 `reset/undo/info(_b).png` 已移到 `docs/legacy-buttons/`，只用于审计与对照图，不进包体。相关脚本：
+
+```bash
+python3 scripts/button-scale-audit.py        # 打印三套布局里每个位图的显示尺寸 vs 源像素、放大倍率
+python3 scripts/watch-button-preview.py      # 渲染 432×514 手表按钮区 1×/2×/矢量 对照图（含 30% 亮度）
+```
 
 方块里的数字字号同理不由手感决定：
 

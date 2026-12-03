@@ -3,9 +3,17 @@
       <!--背景+按钮-->
       <div class="bg {{ dark ? 'bg-dark' : 'bg-light' }}">
         <img src="{{ dark ? '/common/bg2.png' : '/common/bg1.png' }}" class="bg-img {{ isRect ? 'rect-hide' : '' }}" />
-        <img class="btn-reset {{ isRect ? 'rect-reset' : '' }} {{ isWatchRect ? 'watch-reset' : '' }}" src="{{ dark ? '/common/reset_b.png' : '/common/reset.png' }}" @click="new_game" />
-        <img class="btn-undo {{ isRect ? 'rect-undo' : '' }} {{ isWatchRect ? 'watch-undo' : '' }}" src="{{ dark ? '/common/undo_b.png' : '/common/undo.png' }}" @click="chcb" />
-        <img class="btn-info {{ isRect ? 'rect-info' : '' }} {{ isWatchRect ? 'watch-info' : '' }}" src="{{ dark ? '/common/info_b.png' : '/common/info.png' }}" @click="openMenu()" />
+        <!--按钮：底板用 CSS 胶囊、文字用矢量 text（原来三个按钮是 1× 位图，在
+            DPR≈2.04 的矩形屏/手表上被拉伸，白字抗锯齿边被插值摊成灰白晕）-->
+        <div class="btn-pill btn-reset {{ isRect ? 'rect-reset' : '' }} {{ isWatchRect ? 'watch-reset' : '' }} {{ dark ? 'pill-dark' : 'pill-light' }}" @click="new_game">
+          <text class="btn-label {{ isRect ? (isWatchRect ? 'label-watch' : 'label-rect') : 'label-pill' }}">重置</text>
+        </div>
+        <div class="btn-pill btn-undo {{ isRect ? 'rect-undo' : '' }} {{ isWatchRect ? 'watch-undo' : '' }} {{ dark ? 'pill-dark' : 'pill-light' }}" @click="chcb">
+          <text class="btn-label {{ isRect ? (isWatchRect ? 'label-watch' : 'label-rect') : 'label-pill' }}">撤销</text>
+        </div>
+        <div class="btn-pill btn-info {{ isRect ? 'rect-info' : '' }} {{ isWatchRect ? 'watch-info' : '' }} {{ dark ? 'pill-dark' : 'pill-light' }}" @click="openMenu()">
+          <text class="btn-label {{ isRect ? (isWatchRect ? 'label-watch-i' : 'label-rect-i') : 'label-pill-i' }}">i</text>
+        </div>
       </div>
   
       <!--游戏区域-->
@@ -43,28 +51,55 @@
       <text class="score {{ isRect ? 'rect-score' : '' }} {{ isSmallPill ? 'pill-small-score' : '' }} {{ isWatchRect ? 'watch-score' : '' }}">最高 {{ scoreMode ? hsc : maxTileHistory }}</text>
       <text class="current-score {{ isRect ? 'rect-current-score' : '' }} {{ isSmallPill ? 'pill-small-current-score' : '' }} {{ isWatchRect ? 'watch-current-score' : '' }}">当前 {{ scoreMode ? sco : maxTile }}</text>
   
-      <!--关于菜单-->
-      <div class="menu-overlay" if="{{ menuFlag }}">
+      <!--关于菜单：整页矢量排版（原来是一张 212×1069 的静态长图 about.png，
+          在 DPR≈2.04 的手表上放大后发糊，且没有版本号/玩法/署名。现在改成
+          纵向 flex 分区列表，文字全部走 <text>，开关是 CSS 轨道+圆点。）-->
+      <div class="menu-overlay {{ dark ? 'overlay-dark' : 'overlay-light' }}" if="{{ menuFlag }}">
         <scroll class="menu-content" scroll-y="true" bounces="false" id="about">
-          <img src="/common/about.png" />
-          <!-- 亮色/暗色切换按钮 -->
-          <img 
-            src="{{ dark ? '/common/true.png' : '/common/false.png' }}" 
-            class="mode-btn" 
-            @click="changeMode" 
-          />
-          <!-- 动画开关按钮 -->
-          <img 
-            src="{{ ani ? '/common/true.png' : '/common/false.png' }}" 
-            class="ani-btn" 
-            @click="changeAni" 
-          />
-          <!-- 计分模式切换按钮 -->
-          <img 
-            src="{{ scoreMode ? '/common/true.png' : '/common/false.png' }}" 
-            class="score-mode-btn" 
-            @click="changeScoreMode" 
-          />
+          <div class="about-wrap {{ isRect || isWatchRect ? 'about-wrap-tight' : '' }}">
+            <!-- 标题区：应用名 + 版本号（版本号来自 APP_VERSION 常量，由 test 与 manifest 对齐） -->
+            <div class="about-head">
+              <text class="about-h1 {{ dark ? 'fg-dark' : 'fg-light' }}">关于</text>
+              <text class="about-ver {{ dark ? 'dim-dark' : 'dim-light' }}">{{ appVersion }}</text>
+            </div>
+            <div class="about-rule {{ dark ? 'rule-dark' : 'rule-light' }}"></div>
+
+            <!-- 玩法 -->
+            <text class="about-sect {{ dark ? 'dim-dark' : 'dim-light' }}">玩法</text>
+            <text class="about-body {{ dark ? 'fg-dark' : 'fg-light' }}">25 格 · 滑动合并同数</text>
+            <text class="about-body {{ dark ? 'fg-dark' : 'fg-light' }}">凑出 2048 即胜，可撤销一步</text>
+
+            <!-- 设置：三行开关，整行可点，逻辑沿用 changeMode / changeAni / changeScoreMode -->
+            <text class="about-sect {{ dark ? 'dim-dark' : 'dim-light' }}">设置</text>
+            <div class="about-row" @click="changeMode">
+              <text class="about-name {{ dark ? 'fg-dark' : 'fg-light' }}">黑暗模式</text>
+              <div class="sw {{ dark ? 'sw-on-dark' : 'sw-off-light' }}">
+                <div class="sw-knob {{ dark ? 'knob-on' : '' }}"></div>
+              </div>
+            </div>
+            <div class="about-row" @click="changeAni">
+              <text class="about-name {{ dark ? 'fg-dark' : 'fg-light' }}">动画效果</text>
+              <div class="sw {{ ani ? (dark ? 'sw-on-dark' : 'sw-on-light') : (dark ? 'sw-off-dark' : 'sw-off-light') }}">
+                <div class="sw-knob {{ ani ? 'knob-on' : '' }}"></div>
+              </div>
+            </div>
+            <div class="about-row" @click="changeScoreMode">
+              <text class="about-name {{ dark ? 'fg-dark' : 'fg-light' }}">累加计分</text>
+              <div class="sw {{ scoreMode ? (dark ? 'sw-on-dark' : 'sw-on-light') : (dark ? 'sw-off-dark' : 'sw-off-light') }}">
+                <div class="sw-knob {{ scoreMode ? 'knob-on' : '' }}"></div>
+              </div>
+            </div>
+
+            <!-- 关于 -->
+            <text class="about-sect {{ dark ? 'dim-dark' : 'dim-light' }}">关于</text>
+            <text class="about-body {{ dark ? 'fg-dark' : 'fg-light' }}">作者 CJackHwang</text>
+            <text class="about-dim {{ dark ? 'dim-dark' : 'dim-light' }}">github.com/xiaoxun007/2048N</text>
+
+            <!-- 致谢 -->
+            <text class="about-sect {{ dark ? 'dim-dark' : 'dim-light' }}">致谢</text>
+            <text class="about-dim {{ dark ? 'dim-dark' : 'dim-light' }}">鸣谢 WaiJade / 乐色桶 / 无源流沙</text>
+            <text class="about-dim {{ dark ? 'dim-dark' : 'dim-light' }}">上游 B2048 / 环10 移植</text>
+          </div>
         </scroll>
       </div>
   
@@ -94,6 +129,9 @@
   const BOARD_SIZE = 5
   const CELL_COUNT = BOARD_SIZE * BOARD_SIZE
   const MOVE_DURATION = 110
+  // 关于页显示的版本号：与 manifest.json 的 versionName 保持一致，由
+  // test/index-logic.test.cjs 的「版本号一致性」用例守护，避免只改一处漏改另一处。
+  const APP_VERSION = "1.2.0-gh3"
   const SAVE_DIR = "internal://files/2048x5"
   const GAME_DATA_URI = SAVE_DIR + '/game_data.json'
   const TILE_MAX = 65536
@@ -293,6 +331,7 @@
           isSmallPill: false,
           isWatchRect: false,
           menuFlag: false,
+          appVersion: APP_VERSION,
           ani: true,
           scoreMode: true
       },
@@ -1272,6 +1311,7 @@
     top: 387px;
     width: 92px;
     height: 64px;
+    border-radius: 32px;
   }
   
   .btn-undo {
@@ -1280,6 +1320,7 @@
     top: 387px;
     width: 92px;
     height: 64px;
+    border-radius: 32px;
   }
   
   .btn-info {
@@ -1288,8 +1329,39 @@
     top: 451px;
     width: 83px;
     height: 62px;
+    border-radius: 31px;
   }
   
+  /* 按钮底板与文字都是矢量：底板是 CSS 胶囊（rgba 白 / 暗色深灰），文字是
+     <text>。原来的 reset/undo/info 是 86×60 的 1× 位图，在 DPR≈2.04 的矩形屏
+     与手表上被拉伸 1.1~1.3 倍，白字的抗锯齿边被插值摊成 2~4 个设备像素的灰白
+     晕，低亮度时整片按钮区发「脏」。矢量化后任何 DPR 都是 1px 过渡带。
+     底板 alpha/色值量自原素材：亮色白 33/255，暗色 #202020 212/255。 */
+  .btn-pill {
+    position: absolute;
+  }
+  .pill-light { background-color: rgba(255, 255, 255, 0.13); }
+  .pill-dark { background-color: rgba(32, 32, 32, 0.83); }
+  .btn-label {
+    position: absolute;
+    left: 0px;
+    top: 0px;
+    width: 100%;
+    margin: 0px;
+    padding: 0px;
+    text-align: center;
+    color: #ffffff;
+    font-weight: bold;
+  }
+  /* 字号按原素材「墨迹高 ≈ 板高 0.40」反推（底板上量得 24/60）；i 是拉丁字，
+     墨迹高 ≈ 0.47 板高，字号相应放大。 */
+  .label-pill { font-size: 29px; line-height: 64px; }
+  .label-pill-i { font-size: 41.5px; line-height: 64px; }
+  .label-rect { font-size: 18px; line-height: 40px; }
+  .label-rect-i { font-size: 26px; line-height: 40px; }
+  .label-watch { font-size: 15.5px; line-height: 34px; }
+  .label-watch-i { font-size: 22px; line-height: 34px; }
+
   .btn-back {
     position: absolute;
     left: 55px;
@@ -1434,11 +1506,17 @@
     text-align: center;
   }
   
+  /* 关于页：整页矢量排版，替代原来的 212×1069 静态长图 about.png。
+     底色跟主题走（原来 overlay 写死 #111111）：亮色 #EFE5DA = tile-light-2，
+     正文 #59503f 实测对比度 6.39:1；暗色 #111111，正文 #EFE5DA 15.2:1。
+     纯纵向 flex，不依赖 z-index，也不再用绝对定位把开关叠在图上。 */
+  .overlay-light { background-color: #EFE5DA; }
+  .overlay-dark { background-color: #111111; }
+  
   .menu-overlay {
     position: absolute;
     width: 100%;
     height: 100%;
-    background-color: #111111;
   }
   
   .menu-content {
@@ -1447,29 +1525,114 @@
     height: 100%;
   }
   
-  .mode-btn {
-    position: absolute;
-    left: 56px;
-    top: 636px;
-    width: 102px;
-    height: 72px;
+  /* 边距：胶囊屏 22px，矩形屏/手表收窄到 16px（212 设计宽下留 180 内容宽）。 */
+  .about-wrap {
+    box-sizing: border-box;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    padding: 20px 22px 24px 22px;
   }
   
-  .ani-btn {
-    position: absolute;
-    left: 55px;
-    top: 768px;
-    width: 102px;
-    height: 72px;
+  .about-wrap-tight {
+    padding-left: 16px;
+    padding-right: 16px;
   }
   
-  .score-mode-btn {
-    position: absolute;
-    left: 55px;
-    top: 951px;
-    width: 102px;
-    height: 72px;
+  .about-head {
+    display: flex;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: flex-end;
+    width: 100%;
   }
+  
+  /* 字号按 212 设计宽的实测约束：标题 18（手表≈37 物理 px）、段标题 13.5、
+     正文 12（≈24.5）、辅助 11（≈22）；行高 1.35~1.4 倍。 */
+  .about-h1 {
+    font-size: 18px;
+    line-height: 24px;
+    font-weight: bold;
+  }
+  
+  .about-ver {
+    font-size: 11px;
+    line-height: 16px;
+  }
+  
+  .fg-light { color: #59503f; }
+  .fg-dark { color: #EFE5DA; }
+  .dim-light { color: rgba(89, 80, 63, 0.72); }
+  .dim-dark { color: rgba(239, 229, 218, 0.62); }
+  .rule-light { background-color: rgba(89, 80, 63, 0.16); }
+  .rule-dark { background-color: rgba(239, 229, 218, 0.16); }
+  
+  .about-rule {
+    width: 100%;
+    height: 1px;
+    margin-top: 8px;
+  }
+  
+  .about-sect {
+    font-size: 13.5px;
+    line-height: 18px;
+    font-weight: bold;
+    margin-top: 14px;
+  }
+  
+  .about-body {
+    font-size: 12px;
+    line-height: 17px;
+    margin-top: 3px;
+  }
+  
+  .about-dim {
+    font-size: 11px;
+    line-height: 16px;
+    margin-top: 2px;
+  }
+  
+  .about-name {
+    font-size: 12px;
+    line-height: 17px;
+  }
+  
+  /* 开关：整行 28px 高可点（手表扬 ≈57 物理 px），轨道 30×18、圆点 12。 */
+  .about-row {
+    display: flex;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    height: 28px;
+    margin-top: 2px;
+  }
+  
+  .sw {
+    position: relative;
+    width: 30px;
+    height: 18px;
+    border-radius: 9px;
+  }
+  
+  .sw-knob {
+    position: absolute;
+    left: 3px;
+    top: 3px;
+    width: 12px;
+    height: 12px;
+    border-radius: 6px;
+    background-color: #ffffff;
+  }
+  
+  .knob-on {
+    left: 15px;
+  }
+  
+  .sw-on-light { background-color: #ff865d; }
+  .sw-on-dark { background-color: #ebc22c; }
+  .sw-off-light { background-color: rgba(89, 80, 63, 0.25); }
+  .sw-off-dark { background-color: rgba(239, 229, 218, 0.24); }
 
   /* 矩形屏按屏幕比例重排控件。 */
   .rect-board-light {
@@ -1523,18 +1686,21 @@
     top: 250px;
     width: 56px;
     height: 40px;
+    border-radius: 20px;
   }
   .rect-undo {
     left: 78px;
     top: 250px;
     width: 56px;
     height: 40px;
+    border-radius: 20px;
   }
   .rect-info {
     left: 148px;
     top: 250px;
     width: 56px;
     height: 40px;
+    border-radius: 20px;
   }
 
   /* Band9/10/11 共用同一套胶囊屏坐标（胶囊屏尺寸差异由根容器高度处理），
@@ -1569,9 +1735,9 @@
     width: 84px;
     font-size: 13px;
   }
-  .watch-reset { left: 10px; top: 214px; width: 48px; height: 34px; }
-  .watch-undo { left: 82px; top: 214px; width: 48px; height: 34px; }
-  .watch-info { left: 154px; top: 214px; width: 48px; height: 34px; }
+  .watch-reset { left: 10px; top: 214px; width: 48px; height: 34px; border-radius: 17px; }
+  .watch-undo { left: 82px; top: 214px; width: 48px; height: 34px; border-radius: 17px; }
+  .watch-info { left: 154px; top: 214px; width: 48px; height: 34px; border-radius: 17px; }
   .watch-back { left: 8px; top: 3px; width: 36px; height: 26px; }
 
   </style>
