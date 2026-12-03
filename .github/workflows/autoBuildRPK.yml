@@ -44,7 +44,7 @@ jobs:
           fi
           echo "${{ secrets.PRIVATE_PEM }}" > $TEMP_SIGN_DIR/private.pem
           echo "${{ secrets.CERTIFICATE_PEM }}" > $TEMP_SIGN_DIR/certificate.pem
-          if ! grep -q "BEGIN PRIVATE KEY" $TEMP_SIGN_DIR/private.pem || \
+          if ! grep -qE "BEGIN [A-Z ]*PRIVATE KEY" $TEMP_SIGN_DIR/private.pem || \
              ! grep -q "BEGIN CERTIFICATE" $TEMP_SIGN_DIR/certificate.pem; then
             echo "::error::Invalid PEM format"
             exit 1
@@ -145,7 +145,7 @@ jobs:
           echo "time=$(TZ='Asia/Shanghai' date '+%Y-%m-%d %H:%M:%S')" >> $GITHUB_OUTPUT
 
           # 签名状态
-          if grep -q "BEGIN PRIVATE KEY" $TEMP_SIGN_DIR/private.pem; then
+          if grep -qE "BEGIN [A-Z ]*PRIVATE KEY" $TEMP_SIGN_DIR/private.pem; then
             echo "sign_status=已签名 (Signed)" >> $GITHUB_OUTPUT
           else
             echo "sign_status=未签名 (Unsigned)" >> $GITHUB_OUTPUT
