@@ -14,6 +14,15 @@ const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
 const SIZE = 5
 const CELL_COUNT = SIZE * SIZE
 
+// DejaVu Sans Bold 的数字度量（由 scripts/fit-tile-font.py 实测，见其 docstring）：
+// 每个数字 advance 0.6958 em，0~9 里最高的墨迹 0.755 em。字号档位按这两项反算填充率。
+const DIGIT_ADVANCE = 0.6958
+const DIGIT_INK_HEIGHT = 0.755
+
+function assertClose(actual, expected, message) {
+  assert.ok(Math.abs(actual - expected) < 0.05, `${message}：期望 ${expected}，实得 ${actual}`)
+}
+
 const baseScript = source.slice(source.indexOf('<script>') + 8, source.indexOf('</script>'))
 
 function loadRuntime(options = {}) {
@@ -264,11 +273,28 @@ test('CSS 几何族与 GEOMETRY 表逐格一致，且格子不溢出面板', () 
     assert.equal(cssPx(`${prefix}-cell`, 'width'), spec.cell, `${prefix} 格子宽`)
     assert.equal(cssPx(`${prefix}-cell`, 'height'), spec.cell, `${prefix} 格子高`)
     assert.equal(cssPx(`${prefix}-cell`, 'border-radius'), spec.radius, `${prefix} 圆角`)
-    assert.equal(cssPx(`${prefix}-cell`, 'font-size'), spec.font, `${prefix} 基础字号`)
-    assert.equal(cssPx(`${prefix}-n4`, 'font-size'), spec.n4, `${prefix} 4 位数字号`)
-    assert.equal(cssPx(`${prefix}-n5`, 'font-size'), spec.n5, `${prefix} 5 位数字号`)
-    assert.ok(spec.n4 < spec.font, `${prefix} 4 位数必须降字号`)
-    assert.ok(spec.n5 <= spec.n4, `${prefix} 5 位数号不得更大`)
+    assert.equal(cssPx(`${prefix}-cell`, 'line-height'), spec.cell, `${prefix} 行高应等于格子高`)
+    assert.equal(spec.fonts.length, 6, `${prefix} 字号档位应有 6 档（1~6 位数）`)
+    assertClose(cssPx(`${prefix}-cell`, 'font-size'), spec.fonts[0], `${prefix} 基础字号即 1 位数号`)
+
+    // 字号档位必须与实测判据一致：最宽字符串（n 个 8）墨迹宽占格子内宽 88%~92%，
+    // 墨迹高不超过 cell−6px；1 位数受竖向约束，只校验不超宽。字体为 DejaVu Sans Bold，
+    // 度量（advance 0.6958 em / 墨迹高 0.755 em）由 scripts/fit-tile-font.py 实测。
+    for (let tier = 1; tier <= 6; tier++) {
+      const size = cssPx(`${prefix}-n${tier}`, 'font-size')
+      assertClose(size, spec.fonts[tier - 1], `${prefix}-n${tier} 字号`)
+      if (tier > 1) {
+        assert.ok(size < spec.fonts[tier - 2], `${prefix}-n${tier} 必须比上一档更小`)
+      }
+      const inkWidth = size * tier * DIGIT_ADVANCE
+      const inkHeight = size * DIGIT_INK_HEIGHT
+      const innerWidth = spec.cell - 2
+      assert.ok(inkWidth <= 0.92 * innerWidth, `${prefix}-n${tier} 墨迹宽超过格子内宽`)
+      if (tier > 1) {
+        assert.ok(inkWidth >= 0.88 * innerWidth, `${prefix}-n${tier} 填充率不足 88%`)
+      }
+      assert.ok(inkHeight <= spec.cell - 6, `${prefix}-n${tier} 墨迹高顶到格子边缘`)
+    }
 
     const boardWidth = boardPx(layout.board, 'width')
     const boardHeight = boardPx(layout.board, 'height')

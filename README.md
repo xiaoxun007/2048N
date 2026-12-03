@@ -8,6 +8,7 @@
 
 - **25 格玩法**：棋盘由 4×4（16 格）改为 5×5（25 格），合并规则、判负（无路可走）、一步撤销、自动存档全部按 25 格实现；模板固定 25 个 `<text id="0..24">` 节点，与 `md0..md24` / `tileClass0..tileClass24` 一一对应。
 - **三布局几何重算**：胶囊屏 / 矩形屏 / 红米手表6 三套布局的逐格 `cell/radius/cols/rows` 按 5×5 重新测量与排布，沿用上游“预计算坐标 + 绝对定位”，静态底图与移动动画共用同一套偏移。
+- **数字字号按位数实测标定**：1~6 位数各一档（`.cap5-n1…n6`），用 `scripts/fit-tile-font.py` 按 DejaVu Sans Bold 的 advance/墨迹高反算，使每档最宽字符串占格子内宽 90%±2%、上下各留 3px；三套布局（36/34/32px 格）用同一套判据，填充率一致。对照图见 `docs/tile-font-preview.png`。
 - **素材重画 + 5×5 图标角标**：`src/common/` 内 6 张网格底图按 5×5 几何重画，图标为带「5×5」角标的 192×192 PNG；素材全部位于 `src/common/`，不再分目录覆盖。
 - **存档目录改 `2048x5`**：本包存档写 `internal://files/2048x5/game_data.json`，与上游 4×4 存档互不读取。
 - **回归测试覆盖 5×5**：`npm test` 覆盖棋盘尺寸、存档校验与错尺寸存档拒绝、随机补子与无路可走、合并只合一次、切后台/销毁结算、损坏存档、串行写入、过期回调隔离、四方向合并穷举、三布局位移动画等。
@@ -146,6 +147,15 @@ python3 scripts/board-assets.py verify   # 只复测 src/common/ 六张底图与
 ```
 
 `gen` 可用 `--out DIR` 指定输出目录；脚本从 `src/pages/index/index.ux` 里解析 JS 几何常量，因此底图与动画参数同源；要求 Python 3 + Pillow。图标为静态资产 `src/common/logo.png`，不由脚本生成。
+
+方块里的数字字号同理不由手感决定：
+
+```bash
+python3 scripts/fit-tile-font.py            # 打印三套布局 × 1~6 位数的字号建议与实测填充率
+python3 scripts/fit-tile-font.py --verify   # 校验 index.ux 的 n1~n6 字号是否仍落在判据内
+```
+
+判据是「该档最宽字符串的墨迹宽 = 格子内宽 90%±2%、墨迹高 ≤ 格子−6px」，字体度量取 DejaVu Sans Bold；改格子尺寸后重跑一遍即可得到新档位，新旧对照见 `docs/tile-font-preview.png`。
 
 ### 回归测试
 
