@@ -8,8 +8,6 @@ on:
 jobs:
   build-rpk:
     runs-on: ubuntu-latest
-    env:
-      TEMP_SIGN_DIR: ${{ github.workspace }}/.temp_sign
 
     steps:
       # 1. 代码检出（保留完整git历史）
@@ -34,45 +32,35 @@ jobs:
             exit 1
           fi
 
-      # 4. 安全写入密钥文件
+      # 4. 写入签名证书到 aiot-toolkit 约定的 sign/<mode>/ 目录
       - name: Setup Signing Files
         run: |
-          mkdir -p $TEMP_SIGN_DIR
           if [ -z "${{ secrets.PRIVATE_PEM }}" ] || [ -z "${{ secrets.CERTIFICATE_PEM }}" ]; then
             echo "::error::Missing PRIVATE_PEM or CERTIFICATE_PEM in secrets"
             exit 1
           fi
-          echo "${{ secrets.PRIVATE_PEM }}" > $TEMP_SIGN_DIR/private.pem
-          echo "${{ secrets.CERTIFICATE_PEM }}" > $TEMP_SIGN_DIR/certificate.pem
-          if ! grep -qE "BEGIN [A-Z ]*PRIVATE KEY" $TEMP_SIGN_DIR/private.pem || \
-             ! grep -q "BEGIN CERTIFICATE" $TEMP_SIGN_DIR/certificate.pem; then
+          mkdir -p sign/release sign/debug
+          printf '%s\n' "${{ secrets.PRIVATE_PEM }}" > sign/release/private.pem
+          printf '%s\n' "${{ secrets.CERTIFICATE_PEM }}" > sign/release/certificate.pem
+          cp sign/release/private.pem sign/debug/private.pem
+          cp sign/release/certificate.pem sign/debug/certificate.pem
+          if ! grep -qE "BEGIN [A-Z ]*PRIVATE KEY" sign/release/private.pem || \
+             ! grep -q "BEGIN CERTIFICATE" sign/release/certificate.pem; then
             echo "::error::Invalid PEM format"
             exit 1
           fi
-          chmod 700 $TEMP_SIGN_DIR
-          chmod 600 $TEMP_SIGN_DIR/*.pem
+          chmod 600 sign/release/*.pem sign/debug/*.pem
+          ls -l sign/release sign/debug
 
       # 5. 密钥对验证（非阻塞式）
       - name: Validate Key Pair
         continue-on-error: true
         run: |
-          openssl rsa -in $TEMP_SIGN_DIR/private.pem -noout -check
-          if [ "$(openssl rsa -in $TEMP_SIGN_DIR/private.pem -noout -modulus | openssl sha256)" != \
-               "$(openssl x509 -in $TEMP_SIGN_DIR/certificate.pem -noout -modulus | openssl sha256)" ]; then
+          openssl rsa -in sign/release/private.pem -noout -check
+          if [ "$(openssl rsa -in sign/release/private.pem -noout -modulus | openssl sha256)" != \
+               "$(openssl x509 -in sign/release/certificate.pem -noout -modulus | openssl sha256)" ]; then
             echo "::warning::Key pair mismatch (proceeding with unsigned build)"
           fi
-
-      # 6. 生成签名配置
-      - name: Write aiot signing config
-        run: |
-          cat > aiot.config.js <<EOF
-          module.exports = {
-            sign: {
-              cert: '$TEMP_SIGN_DIR/certificate.pem',
-              privateKey: '$TEMP_SIGN_DIR/private.pem'
-            }
-          }
-          EOF
 
       # 7. 单包构建 5×5 版本（版本号取自 tag）
       - name: Build single 5x5 RPK
@@ -145,7 +133,7 @@ jobs:
           echo "time=$(TZ='Asia/Shanghai' date '+%Y-%m-%d %H:%M:%S')" >> $GITHUB_OUTPUT
 
           # 签名状态
-          if grep -qE "BEGIN [A-Z ]*PRIVATE KEY" $TEMP_SIGN_DIR/private.pem; then
+          if grep -qE "BEGIN [A-Z ]*PRIVATE KEY" sign/release/private.pem; then
             echo "sign_status=已签名 (Signed)" >> $GITHUB_OUTPUT
           else
             echo "sign_status=未签名 (Unsigned)" >> $GITHUB_OUTPUT
