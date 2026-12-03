@@ -8,7 +8,7 @@
 
 - **25 格玩法**：棋盘由 4×4（16 格）改为 5×5（25 格），合并规则、判负（无路可走）、一步撤销、自动存档全部按 25 格实现；模板固定 25 个 `<text id="0..24">` 节点，与 `md0..md24` / `tileClass0..tileClass24` 一一对应。
 - **三布局几何重算**：胶囊屏 / 矩形屏 / 红米手表6 三套布局的逐格 `cell/radius/cols/rows` 按 5×5 重新测量与排布，沿用上游“预计算坐标 + 绝对定位”，静态底图与移动动画共用同一套偏移。
-- **数字字号按位数实测标定（平缓版）**：1–2 位合并成一档（单字与「16」同高，不再单独放大），3/4/5/6 位逐档平缓收缩；档位用 `scripts/fit-tile-font.py` 按 DejaVu Sans Bold 的 advance/墨迹高反算，同档跨布局填充率差 ≤3 个百分点，任何一档墨迹宽 ≤ 格子内宽、墨迹高 ≤ 格高−6px。三版（旧版 / 90% 版 / 平缓版）对照见 `docs/tile-font-preview.png`。
+- **数字字号按位数实测标定（平缓版 + 呼吸位）**：1–2 位合并成一档（单字与「16」同高，不再单独放大），3/4/5/6 位逐档平缓收缩，占格子内宽依次约 90% / 88% / 86% / 84%（左右各留约 2px，不贴边）；档位用 `scripts/fit-tile-font.py` 按 DejaVu Sans Bold 的 advance/墨迹高反算，n3–n6 每档落在目标 ±2pp 内、同档跨布局填充率差 ≤2 个百分点，任何一档墨迹宽 ≤ 格子内宽、墨迹高 ≤ 格高−6px。四版（旧版 / 90% 版 / 平缓版 / 呼吸位版）对照见 `docs/tile-font-preview.png`。
 - **素材重画 + 5×5 图标角标**：`src/common/` 内 6 张网格底图按 5×5 几何重画，图标为带「5×5」角标的 192×192 PNG；素材全部位于 `src/common/`，不再分目录覆盖。
 - **存档目录改 `2048x5`**：本包存档写 `internal://files/2048x5/game_data.json`，与上游 4×4 存档互不读取。
 - **回归测试覆盖 5×5**：`npm test` 覆盖棋盘尺寸、存档校验与错尺寸存档拒绝、随机补子与无路可走、合并只合一次、切后台/销毁结算、损坏存档、串行写入、过期回调隔离、四方向合并穷举、三布局位移动画等。
@@ -24,13 +24,13 @@
 
 | 包名 | 桌面名 | 版本（versionName / versionCode） | 存档目录 |
 | --- | --- | --- | --- |
-| `me.cjack.b2048n5x5` | `2048N 5x5` | 1.2.0-gh1 / 114521 | `internal://files/2048x5` |
+| `me.cjack.b2048n5x5` | `2048N 5x5` | 1.2.0-gh2 / 114522 | `internal://files/2048x5` |
 
 应用说明：2048N 5x5 · 25 格棋盘，在 CJackHwang 基于上游 B2048 项目深度性能优化与拓展完善的基础上改造。
 
 ### 版本与上游同步方式
 
-- 版本号跟随上游主版本号，本 fork 追加 `-gh{n}` 后缀；上游每次升版后，`n` 从 1 重新计数（当前上游 1.2.0 / 114520，本包 1.2.0-gh1 / 114521）。
+- 版本号跟随上游主版本号，本 fork 追加 `-gh{n}` 后缀；上游每次升版后，`n` 从 1 重新计数（当前上游 1.2.0 / 114520，本包 1.2.0-gh2 / 114522）。
 - `versionName` 与 `versionCode` 必须成对修改，不能只改一个。
 - 同步流程：merge 上游 → 在冲突处按 5×5 重放本 fork 的定制（棋盘尺寸、几何、素材、存档目录、包名/名称/版本）→ 重跑 `npm test` 确认通过。
 
@@ -135,7 +135,7 @@
 npm run build
 ```
 
-`npm run build` 默认生成 release/JSC 包且不启用 Protobuf 二进制模板，产物输出到 `dist/` 目录，RPK 命名为 `<package>.release.<versionName>.rpk`，即 `me.cjack.b2048n5x5.release.1.2.0-gh1.rpk`。本地缺少 aiot 打包工具链或签名证书时，RPK 由 GitHub Actions CI 在打 tag 时自动构建并上传单个带版本号的 artifact。
+`npm run build` 默认生成 release/JSC 包且不启用 Protobuf 二进制模板，产物输出到 `dist/` 目录，RPK 命名为 `<package>.release.<versionName>.rpk`，即 `me.cjack.b2048n5x5.release.1.2.0-gh2.rpk`。本地缺少 aiot 打包工具链或签名证书时，RPK 由 GitHub Actions CI 在打 tag 时自动构建并上传单个带版本号的 artifact。
 
 ### 棋盘素材
 
@@ -155,7 +155,7 @@ python3 scripts/fit-tile-font.py            # 打印三套布局 × 1~6 位数�
 python3 scripts/fit-tile-font.py --verify   # 校验 index.ux 的 n1~n6 字号是否仍落在判据内
 ```
 
-判据是「n1–n2 档以 2 位串不超格子内宽 90% 为准，n3–n6 逐档平缓收缩且同档跨布局填充率差 ≤3 个百分点，任何一档墨迹宽 ≤ 格子内宽、墨迹高 ≤ 格高−6px」，字体度量取 DejaVu Sans Bold；改格子尺寸后重跑一遍即可得到新档位，新旧对照见 `docs/tile-font-preview.png`。
+判据是「n1–n2 档以 2 位串不超格子内宽 90% 为准，n3–n6 逐档占内宽 90%/88%/86%/84%（±2pp），同档跨布局填充率差 ≤2 个百分点，任何一档墨迹宽 ≤ 格子内宽、墨迹高 ≤ 格高−6px」，字体度量取 DejaVu Sans Bold；改格子尺寸后重跑一遍即可得到新档位，新旧对照见 `docs/tile-font-preview.png`。
 
 ### 回归测试
 

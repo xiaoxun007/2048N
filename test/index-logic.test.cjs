@@ -21,6 +21,10 @@ const DIGIT_INK_HEIGHT = 0.755
 // 平缓版档位：n1 档覆盖 1~2 位（按 2 位算宽度），n2~n5 分别对应 3/4/5/6 位。
 const TIER_DIGITS = [2, 3, 4, 5, 6]
 const TIER_LABEL = ['n1–n2', 'n3', 'n4', 'n5', 'n6']
+// 呼吸位版目标填充率（墨迹宽 / 格子内宽）：n3–n6 依次 90% / 88% / 86% / 84%，允许 ±2pp；
+// n1–n2 档只要求不超 92%（宽度由 22px 字号上限决定）。
+const TIER_FILL_TARGETS = [null, null, 0.90, 0.88, 0.86, 0.84]
+const TIER_FILL_TOLERANCE = 0.02
 
 function assertClose(actual, expected, message) {
   assert.ok(Math.abs(actual - expected) < 0.05, `${message}：期望 ${expected}，实得 ${actual}`)
@@ -287,16 +291,26 @@ test('CSS 几何族与 GEOMETRY 表逐格一致，且格子不溢出面板', () 
     for (let tier = 1; tier <= 5; tier++) {
       const size = cssPx(`${prefix}-n${tier}`, 'font-size')
       assertClose(size, spec.fonts[tier - 1], `${prefix}-n${tier} 字号`)
-      if (tier > 1) {
-        assert.ok(size < spec.fonts[tier - 2], `${prefix}-n${tier} 必须比上一档更小`)
-        assert.ok(spec.fonts[tier - 2] / size <= 1.4, `${prefix}-n${tier} 与上一档比值超过 1.4，出现断崖`)
-      }
       const digits = TIER_DIGITS[tier - 1]
       const inkWidth = size * digits * DIGIT_ADVANCE
       const inkHeight = size * DIGIT_INK_HEIGHT
       const innerWidth = spec.cell - 2
       assert.ok(inkWidth <= innerWidth, `${prefix}-n${tier} 墨迹宽超过格子内宽`)
       assert.ok(inkHeight <= spec.cell - 6, `${prefix}-n${tier} 墨迹高顶到格子边缘`)
+      const fill = inkWidth / innerWidth
+      if (tier === 1) {
+        assert.ok(fill <= 0.92, `${prefix}-n1 填充率 ${(fill * 100).toFixed(1)}% 超过 92%`)
+      } else {
+        const target = TIER_FILL_TARGETS[tier]
+        assert.ok(Math.abs(fill - target) <= TIER_FILL_TOLERANCE,
+          `${prefix}-n${tier} 填充率 ${(fill * 100).toFixed(1)}% 偏离目标 ${target * 100}% 超过 ±2pp`)
+      }
+      if (tier > 1) {
+        assert.ok(size < spec.fonts[tier - 2], `${prefix}-n${tier} 必须比上一档更小`)
+        // n1–n2 → n3 是档位合并边界，允许 1.55；其余相邻档 ≤1.4。
+        const limit = tier === 2 ? 1.55 : 1.4
+        assert.ok(spec.fonts[tier - 2] / size <= limit, `${prefix}-n${tier} 与上一档比值超过 ${limit}`)
+      }
     }
 
     const boardWidth = boardPx(layout.board, 'width')
@@ -318,15 +332,15 @@ test('CSS 几何族与 GEOMETRY 表逐格一致，且格子不溢出面板', () 
       return size * digits * DIGIT_ADVANCE / (spec.cell - 2)
     })
     const spread = Math.max(...fills) - Math.min(...fills)
-    assert.ok(spread <= 0.03, `${TIER_LABEL[tier - 1]} 跨布局填充率差 ${(spread * 100).toFixed(1)}% 超过 3 个百分点`)
+    assert.ok(spread <= 0.02, `${TIER_LABEL[tier - 1]} 跨布局填充率差 ${(spread * 100).toFixed(1)}% 超过 2 个百分点`)
   }
 })
 
 test('包名、桌面名、版本、存档目录与网格尺寸为 5×5 单包配置', () => {
   assert.equal(manifest.package, 'me.cjack.b2048n5x5')
   assert.equal(manifest.name, '2048N 5x5')
-  assert.equal(manifest.versionName, '1.2.0-gh1')
-  assert.equal(manifest.versionCode, 114521)
+  assert.equal(manifest.versionName, '1.2.0-gh2')
+  assert.equal(manifest.versionCode, 114522)
   assert.equal(manifest.description, '2048N 5x5 · 25 格棋盘')
   assert.equal(manifest.icon, '/common/logo.png')
   assert.equal(manifest.config.designWidth, 212)
