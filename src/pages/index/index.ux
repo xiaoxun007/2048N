@@ -9,9 +9,9 @@
       </div>
   
       <!--游戏区域-->
-      <div class="game-board {{ dark ? 'game-board-dark' : 'game-board-light' }} {{ isRect ? (dark ? 'rect-board-dark' : 'rect-board-light') : '' }} {{ isSmallPill ? 'pill-small-board' : '' }} {{ isWatchRect ? 'watch-board' : '' }}">
+      <div class="game-board {{ dark ? 'game-board-dark' : 'game-board-light' }} {{ isRect ? (dark ? 'rect-board-dark' : 'rect-board-light') : '' }} {{ isWatchRect ? 'watch-board' : '' }}">
         <img if="{{ isRect }}" class="rect-grid {{ isWatchRect ? 'watch-grid' : '' }}" src="{{ dark ? (isWatchRect ? '/common/watch-grid-dark.png' : '/common/rect-grid-dark.png') : (isWatchRect ? '/common/watch-grid-light.png' : '/common/rect-grid-light.png') }}" />
-        <!-- 固定16格，避免 Band10 的 Vela 运行时漏刷循环模板里的动态索引。 -->
+        <!-- 固定25格，避免 Band10 的 Vela 运行时漏刷循环模板里的动态索引。 -->
         <text class="{{ tileClass0 }}" id="0">{{ md0 }}</text>
         <text class="{{ tileClass1 }}" id="1">{{ md1 }}</text>
         <text class="{{ tileClass2 }}" id="2">{{ md2 }}</text>
@@ -28,6 +28,15 @@
         <text class="{{ tileClass13 }}" id="13">{{ md13 }}</text>
         <text class="{{ tileClass14 }}" id="14">{{ md14 }}</text>
         <text class="{{ tileClass15 }}" id="15">{{ md15 }}</text>
+        <text class="{{ tileClass16 }}" id="16">{{ md16 }}</text>
+        <text class="{{ tileClass17 }}" id="17">{{ md17 }}</text>
+        <text class="{{ tileClass18 }}" id="18">{{ md18 }}</text>
+        <text class="{{ tileClass19 }}" id="19">{{ md19 }}</text>
+        <text class="{{ tileClass20 }}" id="20">{{ md20 }}</text>
+        <text class="{{ tileClass21 }}" id="21">{{ md21 }}</text>
+        <text class="{{ tileClass22 }}" id="22">{{ md22 }}</text>
+        <text class="{{ tileClass23 }}" id="23">{{ md23 }}</text>
+        <text class="{{ tileClass24 }}" id="24">{{ md24 }}</text>
       </div>
   
       <!--分数显示-->
@@ -76,23 +85,30 @@
   
   var ls = 0,
       lhs = 0,
-      board = Array(4),
+      board = Array(5),
       over = 0,
-      lm = Array(4)
+      lm = Array(5)
 
   // 动画位移跟随棋盘行列坐标，避免每次移动读取布局尺寸。
+  const BOARD_SIZE = 5
+  const CELL_COUNT = 25
   const MOVE_DURATION = 110
-  const CELL_STEP_X = 48
   const GAME_DATA_URI = 'internal://files/2048/game_data.json'
   const MAX_SAFE_INTEGER = 9007199254740991
-  const DEFAULT_CELL_ROW_OFFSETS = [0, 49, 98, 147]
-  // Band9 bg1.png rows start at y=180, 228, 276, 325.
-  const SMALL_PILL_CELL_ROW_OFFSETS = [0, 48, 96, 145]
-  // 红米手表6 (432×514) watch-rect 棋盘：格子 41，行列间距 45。
-  const WATCH_CELL_ROW_OFFSETS = [0, 45, 90, 135]
-  const WATCH_CELL_STEP_X = 45
-  let cellRowOffsets = DEFAULT_CELL_ROW_OFFSETS
-  let cellStepX = CELL_STEP_X
+  // 胶囊屏（Band9/10/11）棋盘：底图 210×210 面板，格子 36、间距 40、内边距 7。
+  const CAPSULE_CELL_STEP = 40
+  const CAPSULE_CELL_COL_BASE = 7
+  const CAPSULE_CELL_ROW_OFFSETS = [7, 47, 87, 127, 167]
+  // 矩形屏（9 Pro/10 Pro）棋盘：196×202 面板，格子 34、间距 38、内边距 5/8。
+  const RECT_CELL_STEP = 38
+  const RECT_CELL_COL_BASE = 5
+  const RECT_CELL_ROW_OFFSETS = [8, 46, 84, 122, 160]
+  // 红米手表6（432×514）watch-rect 棋盘：180×180，格子 32、间距 36、内边距 2。
+  const WATCH_CELL_STEP = 36
+  const WATCH_CELL_COL_BASE = 2
+  const WATCH_CELL_ROW_OFFSETS = [2, 38, 74, 110, 146]
+  let cellRowOffsets = CAPSULE_CELL_ROW_OFFSETS
+  let cellStepX = CAPSULE_CELL_STEP
   // Delay persistent writes until a short burst of moves has settled.
   // This keeps flash I/O and JSON allocation out of the active play path.
   const SAVE_DEBOUNCE = 800
@@ -103,23 +119,23 @@
   const ANIMATION_RELEASE_FALLBACK = 96
   const GC_MIN_INTERVAL = 10000
   const TILE_PALETTE_VALUES = [0, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536]
-  const CELL_IDS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15"]
-  const LIGHT_TILE_CLASSES = {}
-  const DARK_TILE_CLASSES = {}
-  const SMALL_PILL_LIGHT_TILE_CLASSES = {}
-  const SMALL_PILL_DARK_TILE_CLASSES = {}
+  const CELL_IDS = Array(CELL_COUNT)
+  const CAPSULE_LIGHT_TILE_CLASSES = {}
+  const CAPSULE_DARK_TILE_CLASSES = {}
+  const RECT_LIGHT_TILE_CLASSES = {}
+  const RECT_DARK_TILE_CLASSES = {}
   const WATCH_LIGHT_TILE_CLASSES = {}
   const WATCH_DARK_TILE_CLASSES = {}
-  const CELL_TEXT_KEYS = Array(16)
-  const CELL_CLASS_KEYS = Array(16)
+  const CELL_TEXT_KEYS = Array(CELL_COUNT)
+  const CELL_CLASS_KEYS = Array(CELL_COUNT)
   const ANIMATION_CONFIG = {duration: 0.1}
-  const animationFrames = Array(16)
-  const lineValues = [0, 0, 0, 0]
-  const lineSources = [0, 0, 0, 0]
-  const outValues = [0, 0, 0, 0]
-  const outFirstSources = [-1, -1, -1, -1]
-  const outSecondSources = [-1, -1, -1, -1]
-  const emptyCellIds = new Array(16)
+  const animationFrames = Array(CELL_COUNT)
+  const lineValues = [0, 0, 0, 0, 0]
+  const lineSources = [0, 0, 0, 0, 0]
+  const outValues = [0, 0, 0, 0, 0]
+  const outFirstSources = [-1, -1, -1, -1, -1]
+  const outSecondSources = [-1, -1, -1, -1, -1]
+  const emptyCellIds = new Array(CELL_COUNT)
   const savePayload = {
       map: board,
       hs: 0,
@@ -158,14 +174,15 @@
   let queuedWrite = null
   
   // 初始化数组
-  for (let i = 0; i < 4; i++) {
-      lm[i] = new Array(4).fill(0)
-      board[i] = new Array(4).fill(0)
+  for (let i = 0; i < BOARD_SIZE; i++) {
+      lm[i] = new Array(BOARD_SIZE).fill(0)
+      board[i] = new Array(BOARD_SIZE).fill(0)
   }
 
   // Queue movement in fixed slots.  Folme may retain or mutate the objects
   // passed into animation APIs, so calls into Folme use one-shot snapshots.
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < CELL_COUNT; i++) {
+      CELL_IDS[i] = "" + i
       CELL_TEXT_KEYS[i] = "md" + i
       CELL_CLASS_KEYS[i] = "tileClass" + i
       animationFrames[i] = {
@@ -175,32 +192,48 @@
       }
   }
 
-  // Reuse the class strings that are applied to the fixed 16 cells after a
+  // 每格的位置类名只与索引有关，先算一次，再拼颜色类，避免移动时重复拼接。
+  const CAPSULE_POSITION_CLASSES = Array(CELL_COUNT)
+  const RECT_POSITION_CLASSES = Array(CELL_COUNT)
+  const WATCH_POSITION_CLASSES = Array(CELL_COUNT)
+  for (let cell = 0; cell < CELL_COUNT; cell++) {
+      const col = cell % BOARD_SIZE
+      const row = (cell - col) / BOARD_SIZE
+      CAPSULE_POSITION_CLASSES[cell] = " cap-col-" + col + " cap-row-" + row
+      RECT_POSITION_CLASSES[cell] = " rect-square rect-col-" + col + " rect-row-" + row
+      WATCH_POSITION_CLASSES[cell] = " watch-square watch-col-" + col + " watch-row-" + row
+  }
+
+  // Reuse the class strings that are applied to the fixed 25 cells after a
   // move.  This keeps ordinary moves from allocating the same strings again.
+  // 3 位数用基准字号，4/5 位数逐级降一档，窄格才不会溢出。
   for (let i = 0; i < TILE_PALETTE_VALUES.length; i++) {
       const value = TILE_PALETTE_VALUES[i]
+      const capSuffix = value > 9999 ? " cap-n5" : (value > 999 ? " cap-n4" : "")
+      const rectSuffix = value > 9999 ? " rect-n5" : (value > 999 ? " rect-n4" : "")
+      const watchSuffix = value > 9999 ? " watch-n5" : (value > 999 ? " watch-n4" : "")
       const lightClass = "square tile-light-" + value
       const darkClass = "square tile-dark-" + value
-      LIGHT_TILE_CLASSES[value] = lightClass
-      DARK_TILE_CLASSES[value] = darkClass
-      const lightSmallClasses = []
-      const darkSmallClasses = []
-      for (let cell = 0; cell < 16; cell++) {
-          const positionClass = " pill-small-square pill-small-col-" + (cell % 4) + " pill-small-row-" + Math.floor(cell / 4)
-          lightSmallClasses[cell] = lightClass + positionClass
-          darkSmallClasses[cell] = darkClass + positionClass
+      const capLight = []
+      const capDark = []
+      const rectLight = []
+      const rectDark = []
+      const watchLight = []
+      const watchDark = []
+      for (let cell = 0; cell < CELL_COUNT; cell++) {
+          capLight[cell] = lightClass + capSuffix + CAPSULE_POSITION_CLASSES[cell]
+          capDark[cell] = darkClass + capSuffix + CAPSULE_POSITION_CLASSES[cell]
+          rectLight[cell] = lightClass + rectSuffix + RECT_POSITION_CLASSES[cell]
+          rectDark[cell] = darkClass + rectSuffix + RECT_POSITION_CLASSES[cell]
+          watchLight[cell] = lightClass + watchSuffix + WATCH_POSITION_CLASSES[cell]
+          watchDark[cell] = darkClass + watchSuffix + WATCH_POSITION_CLASSES[cell]
       }
-      SMALL_PILL_LIGHT_TILE_CLASSES[value] = lightSmallClasses
-      SMALL_PILL_DARK_TILE_CLASSES[value] = darkSmallClasses
-      const lightWatchClasses = []
-      const darkWatchClasses = []
-      for (let cell = 0; cell < 16; cell++) {
-          const positionClass = " watch-square watch-col-" + (cell % 4) + " watch-row-" + Math.floor(cell / 4)
-          lightWatchClasses[cell] = lightClass + positionClass
-          darkWatchClasses[cell] = darkClass + positionClass
-      }
-      WATCH_LIGHT_TILE_CLASSES[value] = lightWatchClasses
-      WATCH_DARK_TILE_CLASSES[value] = darkWatchClasses
+      CAPSULE_LIGHT_TILE_CLASSES[value] = capLight
+      CAPSULE_DARK_TILE_CLASSES[value] = capDark
+      RECT_LIGHT_TILE_CLASSES[value] = rectLight
+      RECT_DARK_TILE_CLASSES[value] = rectDark
+      WATCH_LIGHT_TILE_CLASSES[value] = watchLight
+      WATCH_DARK_TILE_CLASSES[value] = watchDark
   }
 
   export default {
@@ -221,6 +254,15 @@
           md13: "", tileClass13: "square tile-light-0",
           md14: "", tileClass14: "square tile-light-0",
           md15: "", tileClass15: "square tile-light-0",
+          md16: "", tileClass16: "square tile-light-0",
+          md17: "", tileClass17: "square tile-light-0",
+          md18: "", tileClass18: "square tile-light-0",
+          md19: "", tileClass19: "square tile-light-0",
+          md20: "", tileClass20: "square tile-light-0",
+          md21: "", tileClass21: "square tile-light-0",
+          md22: "", tileClass22: "square tile-light-0",
+          md23: "", tileClass23: "square tile-light-0",
+          md24: "", tileClass24: "square tile-light-0",
           hsc: 0,
           sco: 0,
           maxTile: 0,
@@ -264,10 +306,13 @@
                   vm.isWatchRect = width !== null && width >= 400 && (height === null || height > width)
                   if (vm.isWatchRect) vm.isRect = true
                   vm.isSmallPill = !vm.isWatchRect && width !== null && (width < 100 || (width >= 190 && width <= 194))
+                  // 胶囊屏（Band9 与 Band10/11）共用同一套 5×5 坐标；只有容器高度不同。
                   cellRowOffsets = vm.isWatchRect
                       ? WATCH_CELL_ROW_OFFSETS
-                      : (vm.isSmallPill ? SMALL_PILL_CELL_ROW_OFFSETS : DEFAULT_CELL_ROW_OFFSETS)
-                  cellStepX = vm.isWatchRect ? WATCH_CELL_STEP_X : CELL_STEP_X
+                      : (vm.isRect ? RECT_CELL_ROW_OFFSETS : CAPSULE_CELL_ROW_OFFSETS)
+                  cellStepX = vm.isWatchRect
+                      ? WATCH_CELL_STEP
+                      : (vm.isRect ? RECT_CELL_STEP : CAPSULE_CELL_STEP)
                   rm0(vm, board)
                   deviceLoaded = true
                   maybeShowApp(vm, session)
@@ -298,8 +343,8 @@
               this.sco = ls || 0
   
               // 恢复游戏状态
-              for (let i = 0; i < 4; i++) {
-                  for (let j = 0; j < 4; j++) {
+              for (let i = 0; i < BOARD_SIZE; i++) {
+                  for (let j = 0; j < BOARD_SIZE; j++) {
                       board[i][j] = lm[i][j] || 0
                   }
               }
@@ -463,11 +508,11 @@
   }
 
   function isValidBoard(value, requirePlayableBoard) {
-      if (!Array.isArray(value) || value.length !== 4) return false
+      if (!Array.isArray(value) || value.length !== BOARD_SIZE) return false
       let tileCount = 0
-      for (let i = 0; i < 4; i++) {
-          if (!Array.isArray(value[i]) || value[i].length !== 4) return false
-          for (let j = 0; j < 4; j++) {
+      for (let i = 0; i < BOARD_SIZE; i++) {
+          if (!Array.isArray(value[i]) || value[i].length !== BOARD_SIZE) return false
+          for (let j = 0; j < BOARD_SIZE; j++) {
               const cell = value[i][j]
               if (!isValidTileValue(cell)) return false
               if (cell) tileCount++
@@ -477,8 +522,8 @@
   }
 
   function copyBoard(target, source) {
-      for (let i = 0; i < 4; i++) {
-          for (let j = 0; j < 4; j++) {
+      for (let i = 0; i < BOARD_SIZE; i++) {
+          for (let j = 0; j < BOARD_SIZE; j++) {
               target[i][j] = source[i][j]
           }
       }
@@ -533,16 +578,16 @@
           lhs = 0
       }
 
-      let pos1 = Math.floor(Math.random() * 16)
+      let pos1 = Math.floor(Math.random() * CELL_COUNT)
       let pos2
       do {
-          pos2 = Math.floor(Math.random() * 16)
+          pos2 = Math.floor(Math.random() * CELL_COUNT)
       } while (pos2 === pos1)
 
       let val1 = Math.random() > 0.5 ? 2 : 4
       let val2 = Math.random() > 0.5 ? 2 : 4
-      board[Math.floor(pos1 / 4)][pos1 % 4] = val1
-      board[Math.floor(pos2 / 4)][pos2 % 4] = val2
+      board[Math.floor(pos1 / BOARD_SIZE)][pos1 % BOARD_SIZE] = val1
+      board[Math.floor(pos2 / BOARD_SIZE)][pos2 % BOARD_SIZE] = val2
 
       vm.sco = 0
       vm.maxTile = Math.max(val1, val2)
@@ -676,14 +721,14 @@
 
   function backup(vm, markUndo) {
       if (!lm || !lm[0]) {
-          lm = Array(4)
-          for (let i = 0; i < 4; i++) {
-              lm[i] = new Array(4).fill(0)
+          lm = Array(BOARD_SIZE)
+          for (let i = 0; i < BOARD_SIZE; i++) {
+              lm[i] = new Array(BOARD_SIZE).fill(0)
           }
       }
       
-      for (let i = 0; i < 4; i++) {
-          for (let j = 0; j < 4; j++) {
+      for (let i = 0; i < BOARD_SIZE; i++) {
+          for (let j = 0; j < BOARD_SIZE; j++) {
               lm[i][j] = board[i][j] || 0
           }
       }
@@ -694,30 +739,32 @@
   
   function rm0(vm, sm) {
       let a = 0
-      const tileClasses = vm.dark ? DARK_TILE_CLASSES : LIGHT_TILE_CLASSES
+      const capsuleTileClasses = vm.dark ? CAPSULE_DARK_TILE_CLASSES : CAPSULE_LIGHT_TILE_CLASSES
       const watchTileClasses = vm.isWatchRect
           ? (vm.dark ? WATCH_DARK_TILE_CLASSES : WATCH_LIGHT_TILE_CLASSES)
           : null
-      const smallPillTileClasses = !vm.isWatchRect && vm.isSmallPill
-          ? (vm.dark ? SMALL_PILL_DARK_TILE_CLASSES : SMALL_PILL_LIGHT_TILE_CLASSES)
+      const rectTileClasses = !vm.isWatchRect && vm.isRect
+          ? (vm.dark ? RECT_DARK_TILE_CLASSES : RECT_LIGHT_TILE_CLASSES)
           : null
-      for (let i = 0; i < 4; i++) {
-          for (var b = 0; 4 > b; b++) {
+      const activeTileClasses = watchTileClasses || rectTileClasses || capsuleTileClasses
+      for (let i = 0; i < BOARD_SIZE; i++) {
+          for (var b = 0; BOARD_SIZE > b; b++) {
               const value = sm[i][b] || 0
               const text = value || ""
               const paletteValue = value > 65536 ? 65536 : value
-              const cachedSmallPillClasses = smallPillTileClasses && smallPillTileClasses[paletteValue]
-              const cachedWatchClasses = watchTileClasses && watchTileClasses[paletteValue]
-              let tileClass = cachedWatchClasses
-                  ? cachedWatchClasses[a]
-                  : cachedSmallPillClasses
-                      ? cachedSmallPillClasses[a]
-                      : (tileClasses[paletteValue] || ("square tile-" + (vm.dark ? "dark-" : "light-") + paletteValue))
-              if (vm.isWatchRect && !cachedWatchClasses) {
-                  tileClass += " watch-square watch-col-" + (a % 4) + " watch-row-" + Math.floor(a / 4)
-              }
-              if (!vm.isWatchRect && vm.isSmallPill && !cachedSmallPillClasses) {
-                  tileClass += " pill-small-square pill-small-col-" + (a % 4) + " pill-small-row-" + Math.floor(a / 4)
+              const cachedClasses = activeTileClasses[paletteValue]
+              let tileClass = cachedClasses && cachedClasses[a]
+              if (!tileClass) {
+                  // 兜底：paletteValue 已钳到 65536，正常不会走到这里。
+                  const suffix = vm.isWatchRect
+                      ? (paletteValue > 9999 ? " watch-n5" : (paletteValue > 999 ? " watch-n4" : ""))
+                      : vm.isRect
+                          ? (paletteValue > 9999 ? " rect-n5" : (paletteValue > 999 ? " rect-n4" : ""))
+                          : (paletteValue > 9999 ? " cap-n5" : (paletteValue > 999 ? " cap-n4" : ""))
+                  const positionClass = vm.isWatchRect
+                      ? WATCH_POSITION_CLASSES[a]
+                      : (vm.isRect ? RECT_POSITION_CLASSES[a] : CAPSULE_POSITION_CLASSES[a])
+                  tileClass = "square tile-" + (vm.dark ? "dark-" : "light-") + paletteValue + suffix + positionClass
               }
               const textKey = CELL_TEXT_KEYS[a]
               const classKey = CELL_CLASS_KEYS[a]
@@ -730,8 +777,8 @@
 
   function syncMaxTile(vm) {
       let currentMax = 0
-      for (let i = 0; i < 4; i++) {
-          for (let j = 0; j < 4; j++) {
+      for (let i = 0; i < BOARD_SIZE; i++) {
+          for (let j = 0; j < BOARD_SIZE; j++) {
               if (board[i][j] > currentMax) currentMax = board[i][j]
           }
       }
@@ -752,16 +799,16 @@
   }
   
   function clear(m) {
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < BOARD_SIZE; i++) {
           m[i].fill(0)
       }
   }
   
   function newblock(vm) {
       let emptyCount = 0
-      for (let i = 0; i < 4; i++) {
-          for (let j = 0; j < 4; j++) {
-              if (!board[i][j]) emptyCellIds[emptyCount++] = i * 4 + j
+      for (let i = 0; i < BOARD_SIZE; i++) {
+          for (let j = 0; j < BOARD_SIZE; j++) {
+              if (!board[i][j]) emptyCellIds[emptyCount++] = i * BOARD_SIZE + j
           }
       }
       
@@ -769,8 +816,8 @@
       
       const targetId = emptyCellIds[Math.floor(Math.random() * emptyCount)]
       const newValue = Math.random() > 0.5 ? 4 : 2
-      const row = Math.floor(targetId / 4)
-      const col = targetId % 4
+      const row = Math.floor(targetId / BOARD_SIZE)
+      const col = targetId % BOARD_SIZE
       board[row][col] = newValue
       if (newValue > vm.maxTile) vm.maxTile = newValue
       if (newValue > vm.maxTileHistory) vm.maxTileHistory = newValue
@@ -840,25 +887,25 @@
   
   function moveleft(vm) {
       let moved = false
-      for (let a = 0; a < 4; a++) if (processLine(vm, a, 0, 0, 1)) moved = true
+      for (let a = 0; a < BOARD_SIZE; a++) if (processLine(vm, a, 0, 0, 1)) moved = true
       return moved
   }
   
   function moveright(vm) {
       let moved = false
-      for (let a = 0; a < 4; a++) if (processLine(vm, a, 3, 0, -1)) moved = true
+      for (let a = 0; a < BOARD_SIZE; a++) if (processLine(vm, a, BOARD_SIZE - 1, 0, -1)) moved = true
       return moved
   }
   
   function moveup(vm) {
       let moved = false
-      for (let a = 0; a < 4; a++) if (processLine(vm, 0, a, 1, 0)) moved = true
+      for (let a = 0; a < BOARD_SIZE; a++) if (processLine(vm, 0, a, 1, 0)) moved = true
       return moved
   }
   
   function movedown(vm) {
       let moved = false
-      for (let a = 0; a < 4; a++) if (processLine(vm, 3, a, -1, 0)) moved = true
+      for (let a = 0; a < BOARD_SIZE; a++) if (processLine(vm, BOARD_SIZE - 1, a, -1, 0)) moved = true
       return moved
   }
 
@@ -869,7 +916,7 @@
       let maxMerged = 0
       let moved = false
 
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < BOARD_SIZE; i++) {
           lineValues[i] = 0
           lineSources[i] = 0
           outValues[i] = 0
@@ -877,13 +924,13 @@
           outSecondSources[i] = -1
       }
 
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < BOARD_SIZE; i++) {
           const r = row + rowStep * i
           const c = col + colStep * i
           const value = board[r][c]
           if (value) {
               lineValues[count] = value
-              lineSources[count] = r * 4 + c
+              lineSources[count] = r * BOARD_SIZE + c
               count++
           }
       }
@@ -905,7 +952,7 @@
           target++
       }
 
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < BOARD_SIZE; i++) {
           const r = row + rowStep * i
           const c = col + colStep * i
           if (board[r][c] !== outValues[i]) {
@@ -921,10 +968,10 @@
           moveBackedUp = true
       }
 
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < BOARD_SIZE; i++) {
           const r = row + rowStep * i
           const c = col + colStep * i
-          const targetId = r * 4 + c
+          const targetId = r * BOARD_SIZE + c
           board[r][c] = outValues[i]
           if (vm.ani && outValues[i]) {
               if (outFirstSources[i] >= 0 && outFirstSources[i] !== targetId) {
@@ -952,9 +999,9 @@
   }
 
   function queueAnimation(id1, id2) {
-      const dx = (id2 % 4 - id1 % 4) * cellStepX
-      const sourceRow = Math.floor(id1 / 4)
-      const targetRow = Math.floor(id2 / 4)
+      const dx = (id2 % BOARD_SIZE - id1 % BOARD_SIZE) * cellStepX
+      const sourceRow = Math.floor(id1 / BOARD_SIZE)
+      const targetRow = Math.floor(id2 / BOARD_SIZE)
       const dy = cellRowOffsets[targetRow] - cellRowOffsets[sourceRow]
       const frame = animationFrames[pendingAnimationCount]
       const id = CELL_IDS[id1]
@@ -1146,14 +1193,14 @@
   }
   
   function isGameOverBoard() {
-      for (let i = 0; i < 4; i++) {
-          for (let j = 0; j < 4; j++) {
+      for (let i = 0; i < BOARD_SIZE; i++) {
+          for (let j = 0; j < BOARD_SIZE; j++) {
               const current = board[i][j]
               if (!current) return false
 
-              if (j < 3 && board[i][j + 1] === current) return false
+              if (j < BOARD_SIZE - 1 && board[i][j + 1] === current) return false
 
-              if (i < 3 && board[i + 1][j] === current) return false
+              if (i < BOARD_SIZE - 1 && board[i + 1][j] === current) return false
           }
       }
 
@@ -1236,30 +1283,39 @@
     height: 72px;
   }
   
+  /* 胶囊屏棋盘：底图里烤了 210×210 面板，25 格全部绝对定位，避免 flex 累计取整漂移。 */
   .game-board {
   position: absolute;
-  left: 4px;
+  left: 1px;
   top: 170px;
-  width: 206px;
-  height: 206px;
-  padding-top: 4px;
-  padding-left: 4px;
-  display: flex;
-  flex-wrap: wrap;
+  width: 210px;
+  height: 210px;
   }
-  
+
   .square {
-  width: 44px;
-  height: 44px;
-  margin-top: 5px;
-  margin-left: 4px;
-  border-radius: 13px;
-  font-size: 15px;
+  position: absolute;
+  margin-top: 0px;
+  margin-left: 0px;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  font-size: 12px;
   color: #59503f;
   font-weight: bold;
   text-align: center;
-  position: relative;
   }
+
+  /* 胶囊屏（Band9/10/11）：格子 36、间距 40、内边距 7。 */
+  .cap-col-0 { left: 7px; }
+  .cap-col-1 { left: 47px; }
+  .cap-col-2 { left: 87px; }
+  .cap-col-3 { left: 127px; }
+  .cap-col-4 { left: 167px; }
+  .cap-row-0 { top: 7px; }
+  .cap-row-1 { top: 47px; }
+  .cap-row-2 { top: 87px; }
+  .cap-row-3 { top: 127px; }
+  .cap-row-4 { top: 167px; }
 
   /* Palette lives in CSS, so a move updates class names rather than parsing
      two inline colour styles for every cell. */
@@ -1391,6 +1447,23 @@
     width: 196px;
     height: 202px;
   }
+  /* 矩形屏 5×5：格子 34、间距 38、内边距 5/8。 */
+  .rect-square {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    font-size: 11px;
+  }
+  .rect-col-0 { left: 5px; }
+  .rect-col-1 { left: 43px; }
+  .rect-col-2 { left: 81px; }
+  .rect-col-3 { left: 119px; }
+  .rect-col-4 { left: 157px; }
+  .rect-row-0 { top: 8px; }
+  .rect-row-1 { top: 46px; }
+  .rect-row-2 { top: 84px; }
+  .rect-row-3 { top: 122px; }
+  .rect-row-4 { top: 160px; }
   .rect-back {
     left: 8px;
     top: 6px;
@@ -1428,33 +1501,12 @@
     height: 40px;
   }
 
-  /* Band9方块直接按bg1/bg2素材坐标定位，避免flex累计取整造成右下漂移。 */
-  .pill-small-board {
-    left: 0px;
-    top: 0px;
-    width: 212px;
-    /* 末行方块底部在 y369，缩小命中层避免遮住下方按钮。 */
-    height: 370px;
-    padding-top: 0px;
-    padding-left: 0px;
-  }
-  .pill-small-square {
-    position: absolute;
-    margin-top: 0px;
-    margin-left: 0px;
-  }
-  .pill-small-col-0 { left: 12px; }
-  .pill-small-col-1 { left: 60px; }
-  .pill-small-col-2 { left: 108px; }
-  .pill-small-col-3 { left: 156px; }
-  .pill-small-row-0 { top: 180px; }
-  .pill-small-row-1 { top: 228px; }
-  .pill-small-row-2 { top: 276px; }
-  .pill-small-row-3 { top: 325px; }
+  /* Band9/10/11 共用同一套胶囊屏坐标（胶囊屏尺寸差异由根容器高度处理），
+     方案见 docs/development.md。 */
   .pill-small-score { top: 82px; font-size: 26px; }
   .pill-small-current-score { top: 114px; font-size: 26px; }
 
-  /* 红米手表6 (432×514 矩形屏)：designWidth 212 下有效高 252，棋盘 180×180、格子 41、行列间距 45。 */
+  /* 红米手表6 (432×514 矩形屏)：designWidth 212 下有效高 252，棋盘 180×180、格子 32、行列间距 36。 */
   .watch-layout { height: 252px; }
   .watch-board {
     left: 16px;
@@ -1473,19 +1525,21 @@
     position: absolute;
     margin-top: 0px;
     margin-left: 0px;
-    width: 41px;
-    height: 41px;
-    border-radius: 11px;
-    font-size: 13px;
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    font-size: 10px;
   }
   .watch-col-0 { left: 2px; }
-  .watch-col-1 { left: 47px; }
-  .watch-col-2 { left: 92px; }
-  .watch-col-3 { left: 137px; }
+  .watch-col-1 { left: 38px; }
+  .watch-col-2 { left: 74px; }
+  .watch-col-3 { left: 110px; }
+  .watch-col-4 { left: 146px; }
   .watch-row-0 { top: 2px; }
-  .watch-row-1 { top: 47px; }
-  .watch-row-2 { top: 92px; }
-  .watch-row-3 { top: 137px; }
+  .watch-row-1 { top: 38px; }
+  .watch-row-2 { top: 74px; }
+  .watch-row-3 { top: 110px; }
+  .watch-row-4 { top: 146px; }
   .watch-score {
     left: 44px;
     top: 4px;
@@ -1502,4 +1556,12 @@
   .watch-undo { left: 82px; top: 214px; width: 48px; height: 34px; }
   .watch-info { left: 154px; top: 214px; width: 48px; height: 34px; }
   .watch-back { left: 8px; top: 3px; width: 36px; height: 26px; }
+
+  /* 5×5 单格变窄：4 位数与 5 位数逐级降一档字号，保证不溢出格子。 */
+  .cap-n4 { font-size: 11px; }
+  .cap-n5 { font-size: 9px; }
+  .rect-n4 { font-size: 10px; }
+  .rect-n5 { font-size: 9px; }
+  .watch-n4 { font-size: 9px; }
+  .watch-n5 { font-size: 8px; }
   </style>
