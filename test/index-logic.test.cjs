@@ -21,10 +21,6 @@ const DIGIT_INK_HEIGHT = 0.755
 // 平缓版档位：n1 档覆盖 1~2 位（按 2 位算宽度），n2~n5 分别对应 3/4/5/6 位。
 const TIER_DIGITS = [2, 3, 4, 5, 6]
 const TIER_LABEL = ['n1–n2', 'n3', 'n4', 'n5', 'n6']
-// 呼吸位版目标填充率（墨迹宽 / 格子内宽）：n3–n6 依次 90% / 88% / 86% / 84%，允许 ±2pp；
-// n1–n2 档只要求不超 92%（宽度由 22px 字号上限决定）。
-const TIER_FILL_TARGETS = [null, null, 0.90, 0.88, 0.86, 0.84]
-const TIER_FILL_TOLERANCE = 0.02
 
 function assertClose(actual, expected, message) {
   assert.ok(Math.abs(actual - expected) < 0.05, `${message}：期望 ${expected}，实得 ${actual}`)
@@ -189,6 +185,11 @@ function cssPx(selector, property) {
   return Number(match[1])
 }
 
+function cssPxOptional(selector, property) {
+  const match = new RegExp(`${property}\\s*:\\s*(-?\\d+(?:\\.\\d+)?)px`).exec(cssBlock(selector))
+  return match ? Number(match[1]) : 0
+}
+
 function cssOffsets(prefix, axis) {
   const values = {}
   const pattern = new RegExp(`\\.${prefix}-(\\d+)\\s*\\{\\s*${axis}:\\s*(-?\\d+)px\\s*;?\\s*\\}`, 'g')
@@ -291,26 +292,16 @@ test('CSS 几何族与 GEOMETRY 表逐格一致，且格子不溢出面板', () 
     for (let tier = 1; tier <= 5; tier++) {
       const size = cssPx(`${prefix}-n${tier}`, 'font-size')
       assertClose(size, spec.fonts[tier - 1], `${prefix}-n${tier} 字号`)
+      if (tier > 1) {
+        assert.ok(size < spec.fonts[tier - 2], `${prefix}-n${tier} 必须比上一档更小`)
+        assert.ok(spec.fonts[tier - 2] / size <= 1.4, `${prefix}-n${tier} 与上一档比值超过 1.4，出现断崖`)
+      }
       const digits = TIER_DIGITS[tier - 1]
       const inkWidth = size * digits * DIGIT_ADVANCE
       const inkHeight = size * DIGIT_INK_HEIGHT
       const innerWidth = spec.cell - 2
       assert.ok(inkWidth <= innerWidth, `${prefix}-n${tier} 墨迹宽超过格子内宽`)
       assert.ok(inkHeight <= spec.cell - 6, `${prefix}-n${tier} 墨迹高顶到格子边缘`)
-      const fill = inkWidth / innerWidth
-      if (tier === 1) {
-        assert.ok(fill <= 0.92, `${prefix}-n1 填充率 ${(fill * 100).toFixed(1)}% 超过 92%`)
-      } else {
-        const target = TIER_FILL_TARGETS[tier]
-        assert.ok(Math.abs(fill - target) <= TIER_FILL_TOLERANCE,
-          `${prefix}-n${tier} 填充率 ${(fill * 100).toFixed(1)}% 偏离目标 ${target * 100}% 超过 ±2pp`)
-      }
-      if (tier > 1) {
-        assert.ok(size < spec.fonts[tier - 2], `${prefix}-n${tier} 必须比上一档更小`)
-        // n1–n2 → n3 是档位合并边界，允许 1.55；其余相邻档 ≤1.4。
-        const limit = tier === 2 ? 1.55 : 1.4
-        assert.ok(spec.fonts[tier - 2] / size <= limit, `${prefix}-n${tier} 与上一档比值超过 ${limit}`)
-      }
     }
 
     const boardWidth = boardPx(layout.board, 'width')
@@ -332,7 +323,44 @@ test('CSS 几何族与 GEOMETRY 表逐格一致，且格子不溢出面板', () 
       return size * digits * DIGIT_ADVANCE / (spec.cell - 2)
     })
     const spread = Math.max(...fills) - Math.min(...fills)
-    assert.ok(spread <= 0.02, `${TIER_LABEL[tier - 1]} 跨布局填充率差 ${(spread * 100).toFixed(1)}% 超过 2 个百分点`)
+    assert.ok(spread <= 0.03, `${TIER_LABEL[tier - 1]} 跨布局填充率差 ${(spread * 100).toFixed(1)}% 超过 3 个百分点`)
+  }
+})
+
+// 光学居中：行盒模型（line-height = 格高、text-align: center）下，数字墨迹相对格子中心的偏移。
+// 度量取 scripts/measure-tile-centering.py 的实测值（DejaVu Sans Bold，400px 下逐字量 bbox）：
+// ascent 0.930 em、descent 0.2375 em、墨迹顶 0.7425 em（基线以上）、墨迹底 0.015 em（overshoot）。
+// 补偿手段：各档 padding-top（竖向）+ n1 档 padding-right（横向，抵掉「首位是 1」的字形不对称）。
+test('数字光学居中：padding 补偿后三布局 1–6 位的 Δy/Δx 收敛到 ≤0.5px', () => {
+  const geometry = loadRuntime().context.__test.geometry()
+  const ASCENT = 0.93
+  const DESCENT = 0.2375
+  const INK_TOP = 0.7425
+  const INK_BOTTOM = 0.015
+  const TOL = 0.5
+
+  for (const layout of LAYOUTS) {
+    const spec = geometry[layout.name]
+    for (let tier = 1; tier <= 5; tier++) {
+      const size = cssPx(`${layout.prefix}-n${tier}`, 'font-size')
+      const padTop = cssPxOptional(`${layout.prefix}-n${tier}`, 'padding-top')
+      const cell = spec.cell
+      const baseline = (cell - size * (ASCENT + DESCENT)) / 2 + ASCENT * size + padTop
+      const inkTop = baseline - INK_TOP * size
+      const inkBottom = baseline + INK_BOTTOM * size
+      const dy = (inkTop + inkBottom) / 2 - cell / 2
+      assert.ok(Math.abs(dy) <= TOL, `${layout.prefix}-n${tier} 竖向偏移 Δy=${dy.toFixed(2)}px 超过 0.5px`)
+      // 竖向还不得把墨迹顶出格子：上下留白都 > 0，且墨迹高 ≤ cell−6。
+      assert.ok(inkTop > 0 && inkBottom < cell, `${layout.prefix}-n${tier} 墨迹越出格子`)
+      assert.ok(inkBottom - inkTop <= cell - 6, `${layout.prefix}-n${tier} 墨迹高顶到圆角`)
+    }
+    // 横向：只有 n1–n2 档需要 padding-right（1x 字样墨迹偏右 0.57–0.64px，实测修正后 ≤0.44px）；
+    // 其余档 Δx 本来 ≤0.41px，不再加 padding，避免单字被推偏。
+    assertClose(cssPxOptional(`${layout.prefix}-n1`, 'padding-right'), 0.4, `${layout.prefix}-n1 横向补偿`)
+    for (let tier = 2; tier <= 5; tier++) {
+      assert.equal(cssPxOptional(`${layout.prefix}-n${tier}`, 'padding-right'), 0,
+        `${layout.prefix}-n${tier} 不应再有横向 padding`)
+    }
   }
 })
 

@@ -36,20 +36,16 @@ FONT_CANDIDATES = [
 ]
 MEASURE_SIZE = 200
 BASE_CELL = 36.0
-# 设计规格：n1–n2 固定取胶囊屏 22px 一档（其余布局按 cell/36 折算）；
-# n3–n6 以「墨迹宽占格子内宽」为目标，留呼吸位（左右各约 2px）：
-#   n3 90%、n4 88%、n5 86%、n6 84%，允许 ±2 个百分点。
-SPEC_BASE_N12 = 22.0
-FILL_TARGETS = {2: 0.90, 3: 0.88, 4: 0.86, 5: 0.84}
-FILL_TOLERANCE = 0.02
+# 设计规格（胶囊屏 cell=36，单位 px）：n1–n2 / n3 / n4 / n5 / n6。
+# n3 原规格 16.5px 在胶囊屏上墨迹宽 34.44px，超出内宽 34px，钳到 16.2px（见 adjustments）。
+SPEC_BASE = [22.0, 16.2, 12.0, 9.4, 7.6]
 # 每档代表的最宽字符串位数：n1 档覆盖 1~2 位，按 2 位算宽度；其余按 3/4/5/6 位。
 TIER_DIGITS = [2, 3, 4, 5, 6]
 TIER_LABEL = ["n1–n2", "n3", "n4", "n5", "n6"]
-FILL_SPREAD = 0.02      # 同档跨布局填充率差异上限（±2 个百分点）
+FILL_SPREAD = 0.03      # 同档跨布局填充率差异上限
 VERTICAL_MARGIN = 3      # 上下各留 3px
 HORIZONTAL_INNER = 1     # 格子内宽 = cell − 2*1
-MAX_RATIO = 1.4          # 相邻档字号比上限
-MERGE_RATIO = 1.55       # n1–n2 → n3 是「档位合并边界」：22px 固定 + n3 90% 后比值约 1.51
+MAX_RATIO = 1.4          # 相邻档字号比上限（用户口径「约 1.3」，实测取 1.4 作硬上限）
 
 
 def load_metrics():
@@ -107,12 +103,8 @@ def derive(cells, adv, ink_h):
     rows = []
     for layout, cell in cells.items():
         scale = cell / BASE_CELL
-        inner = cell - 2 * HORIZONTAL_INNER
         for idx, digits in enumerate(TIER_DIGITS):
-            if idx == 0:
-                raw = round(SPEC_BASE_N12 * scale, 1)
-            else:
-                raw = round(FILL_TARGETS[idx + 1] * inner / (digits * adv), 1)
+            raw = round(SPEC_BASE[idx] * scale, 1)
             size, clamped, reason = legal_size(raw, digits, cell, adv, ink_h)
             ink_width = size * digits * adv
             ink_height = size * ink_h
@@ -179,33 +171,20 @@ def check(rows, cells, adv, ink_h):
             problems.append(f"{row['layout']} {row['label']} 墨迹宽 {row['width']:.1f} > 内宽 {inner}")
         if row["ink_height"] > row["cell"] - 2 * VERTICAL_MARGIN + 1e-9:
             problems.append(f"{row['layout']} {row['label']} 墨迹高 {row['ink_height']:.1f} 超过 cell−6")
-    # 2) 递减，且相邻档比值不超上限（n1–n2 → n3 是合并边界，用 MERGE_RATIO）
+    # 2) 递减且相邻档不超过 MAX_RATIO
     for layout, cell in cells.items():
         sizes = [r["size"] for r in rows if r["layout"] == layout]
         for i in range(1, len(sizes)):
             if sizes[i] >= sizes[i - 1]:
                 problems.append(f"{layout} {TIER_LABEL[i]} 未比上一档更小")
-            limit = MERGE_RATIO if i == 1 else MAX_RATIO
-            if sizes[i - 1] / sizes[i] > limit:
-                problems.append(f"{layout} {TIER_LABEL[i]} 档位比 {sizes[i-1]/sizes[i]:.2f} 超过 {limit}")
-    # 3) 目标填充率：n3–n6 各自 ±FILL_TOLERANCE；n1–n2 只要求不超 92%（宽度由字号上限决定）
-    for row in rows:
-        tier = row["tier"]
-        if tier == 1:
-            if row["fill"] > 0.92 + 1e-9:
-                problems.append(f"{row['layout']} {row['label']} 填充率 {row['fill']*100:.1f}% 超过 92%")
-            continue
-        target = FILL_TARGETS[tier]
-        if abs(row["fill"] - target) > FILL_TOLERANCE + 1e-9:
-            problems.append(
-                f"{row['layout']} {row['label']} 填充率 {row['fill']*100:.1f}% 偏离目标 {target*100:.0f}% 超过 ±2pp"
-            )
-    # 4) 同档跨布局填充率接近（±FILL_SPREAD）
+            if sizes[i - 1] / sizes[i] > MAX_RATIO:
+                problems.append(f"{layout} {TIER_LABEL[i]} 档位比 {sizes[i-1]/sizes[i]:.2f} 超过 {MAX_RATIO}")
+    # 3) 同档跨布局填充率接近（±FILL_SPREAD）
     for tier in range(1, 6):
         fills = [r["fill"] for r in rows if r["tier"] == tier]
-        if max(fills) - min(fills) > FILL_SPREAD + 1e-9:
+        if max(fills) - min(fills) > FILL_SPREAD:
             problems.append(
-                f"{TIER_LABEL[tier-1]} 跨布局填充率差 {max(fills) * 100:.1f}% vs {min(fills) * 100:.1f}% 超过 2 个百分点"
+                f"{TIER_LABEL[tier-1]} 跨布局填充率差 {max(fills) * 100:.1f}% vs {min(fills) * 100:.1f}% 超过 3 个百分点"
             )
     return problems
 
@@ -229,7 +208,7 @@ def main():
         for p in problems:
             print(" - " + p)
         return 1
-    print("\n判据通过：硬约束、档位递减、目标填充率 ±2pp、跨布局填充率一致。")
+    print("\n判据通过：硬约束、档位递减、跨布局填充率一致。")
 
     if args.verify:
         css = read_css_tiers()

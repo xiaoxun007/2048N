@@ -103,15 +103,15 @@
   // cell/radius 为设计像素；cols/rows 是相对棋盘盒左上角的逐格偏移（可不等距）。
   // fonts 是 5 档字号（平缓版）：n1–n2 合并一档（1 位与 2 位同字号，单字不再比双字大一半），
   // n3/n4/n5/n6 逐档平缓收缩。数值由 scripts/fit-tile-font.py 按 DejaVu Sans Bold 实测标定：
-  // n1–n2 以 2 位串不超内宽 90% 为准，n3–n6 依次占内宽 90%/88%/86%/84%（左右各留约 2px 呼吸位），
+  // n1–n2 以 2 位串不超内宽 90% 为准，n3–n6 依次占内宽约 99%/98%/96%/93%，
   // 任何一档墨迹宽 ≤ 格子内宽（cell−2）、墨迹高 ≤ cell−6（上下各 3px）。
   const GEOMETRY = {
       // 胶囊屏（Band9/10/11）：底图 210×210 面板。
-      capsule: {cell: 36, radius: 11, fonts: [22, 14.7, 10.8, 8.4, 6.8], cols: [7, 47, 87, 127, 167], rows: [7, 47, 87, 127, 167]},
+      capsule: {cell: 36, radius: 11, fonts: [22, 16.2, 12, 9.4, 7.6], cols: [7, 47, 87, 127, 167], rows: [7, 47, 87, 127, 167]},
       // 矩形屏（Band9 Pro/10 Pro）：196×202 面板。
-      rect: {cell: 34, radius: 10, fonts: [20.8, 13.8, 10.1, 7.9, 6.4], cols: [5, 43, 81, 119, 157], rows: [8, 46, 84, 122, 160]},
+      rect: {cell: 34, radius: 10, fonts: [20.8, 15.3, 11.3, 8.9, 7.2], cols: [5, 43, 81, 119, 157], rows: [8, 46, 84, 122, 160]},
       // 红米手表6（432×514）watch-rect：180×180 面板。
-      watch: {cell: 32, radius: 9, fonts: [19.6, 12.9, 9.5, 7.4, 6.0], cols: [2, 38, 74, 110, 146], rows: [2, 38, 74, 110, 146]}
+      watch: {cell: 32, radius: 9, fonts: [19.6, 14.3, 10.7, 8.4, 6.8], cols: [2, 38, 74, 110, 146], rows: [2, 38, 74, 110, 146]}
   }
   // 数字位数决定字号档位（平缓版共 5 档）：1~2 位同档 n1，3/4/5/6 位分别是 n2/n3/n4/n5。
   // TILE_MAX 65536，实际最多 5 位；6 位及以上兜底到最小档 n5。
@@ -1331,11 +1331,11 @@
   .cap5-row-2 { top: 87px; }
   .cap5-row-3 { top: 127px; }
   .cap5-row-4 { top: 167px; }
-  .cap5-n1 { font-size: 22px; }
-  .cap5-n2 { font-size: 14.7px; }
-  .cap5-n3 { font-size: 10.8px; }
-  .cap5-n4 { font-size: 8.4px; }
-  .cap5-n5 { font-size: 6.8px; }
+  .cap5-n1 { font-size: 22px; padding-top: 0.4px; padding-right: 0.4px; }
+  .cap5-n2 { font-size: 16.2px; padding-top: 0.3px; }
+  .cap5-n3 { font-size: 12px; padding-top: 0.2px; }
+  .cap5-n4 { font-size: 9.4px; padding-top: 0.2px; }
+  .cap5-n5 { font-size: 7.6px; padding-top: 0.1px; }
   .rect5-cell { width: 34px; height: 34px; border-radius: 10px; font-size: 20.8px; line-height: 34px; }
   .rect5-col-0 { left: 5px; }
   .rect5-col-1 { left: 43px; }
@@ -1347,11 +1347,11 @@
   .rect5-row-2 { top: 84px; }
   .rect5-row-3 { top: 122px; }
   .rect5-row-4 { top: 160px; }
-  .rect5-n1 { font-size: 20.8px; }
-  .rect5-n2 { font-size: 13.8px; }
-  .rect5-n3 { font-size: 10.1px; }
-  .rect5-n4 { font-size: 7.9px; }
-  .rect5-n5 { font-size: 6.4px; }
+  .rect5-n1 { font-size: 20.8px; padding-top: 0.4px; padding-right: 0.4px; }
+  .rect5-n2 { font-size: 15.3px; padding-top: 0.3px; }
+  .rect5-n3 { font-size: 11.3px; padding-top: 0.2px; }
+  .rect5-n4 { font-size: 8.9px; padding-top: 0.2px; }
+  .rect5-n5 { font-size: 7.2px; padding-top: 0.1px; }
   .watch5-cell { width: 32px; height: 32px; border-radius: 9px; font-size: 19.6px; line-height: 32px; }
   .watch5-col-0 { left: 2px; }
   .watch5-col-1 { left: 38px; }
@@ -1363,11 +1363,11 @@
   .watch5-row-2 { top: 74px; }
   .watch5-row-3 { top: 110px; }
   .watch5-row-4 { top: 146px; }
-  .watch5-n1 { font-size: 19.6px; }
-  .watch5-n2 { font-size: 12.9px; }
-  .watch5-n3 { font-size: 9.5px; }
-  .watch5-n4 { font-size: 7.4px; }
-  .watch5-n5 { font-size: 6px; }
+  .watch5-n1 { font-size: 19.6px; padding-top: 0.3px; padding-right: 0.4px; }
+  .watch5-n2 { font-size: 14.3px; padding-top: 0.3px; }
+  .watch5-n3 { font-size: 10.7px; padding-top: 0.2px; }
+  .watch5-n4 { font-size: 8.4px; padding-top: 0.1px; }
+  .watch5-n5 { font-size: 6.8px; padding-top: 0.1px; }
   /* @board-geometry:end */
 
   /* Palette lives in CSS, so a move updates class names rather than parsing
