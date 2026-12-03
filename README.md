@@ -4,26 +4,31 @@
 
 ## 本分支改动（xiaoxun007/2048N）
 
-本仓库是 [CJackHwang/2048N](https://github.com/CJackHwang/2048N) 的 fork，保留上游的全部性能优化与设备适配，只做一处玩法改动：
+本仓库是 [CJackHwang/2048N](https://github.com/CJackHwang/2048N) 的 fork，保留上游的全部性能优化与设备适配，做的是**4×4 与 5×5 双变体共存**的改造：同一份 `src/` 页面逻辑按配置派生两个可同时安装的 RPK，4×4 保持上游原版体验，5×5 是新增的 25 格版本。
 
-- **棋盘从 4×4 改为 5×5（25 格）**：移动、合并、随机落子、无路可走判定、撤销、存档校验全部按 5×5 重算；旧 4×4 存档按不可用处理，自动新开一局，不会崩。
-- **三套布局的棋盘几何重算**：胶囊屏（Band9/10/11）210×210 棋盘、格子 36、步长 40；矩形屏（9Pro/10Pro）196×202、格子 34、步长 38；红米手表6 180×180、格子 32、步长 36。全部沿用上游“预计算坐标 + 绝对定位”的做法，静态底图与移动动画共用同一套常量，不做 flex 自动分配。
-- **烤在底图里的空格网格重画**：`bg1/bg2.png`、`rect-grid-*.png`、`watch-grid-*.png` 共 6 张素材改为 5×5，并用 `scripts/board-assets.py`（Python + Pillow，替代上游的 `gen-watch-grid.ps1`）从 `index.ux` 直接解析几何常量后生成，附带 `verify` 子命令复测底图与 CSS 是否对齐。
-- **4/5 位数降字号**：单格变窄后 4 位数与 5 位数逐级降一档字号，避免数字溢出格子。
-- **模板保持 25 个固定节点**：沿用上游“不依赖循环模板动态索引”的写法，`<text id="0..24">` 与 `md0..md24` / `tileClass0..tileClass24` 一一对应。
-- **回归测试改为 5×5**：`npm test` 覆盖几何一致性、25 格随机补子、无路可走、四方向合并等 12 项。
+- **单一逻辑源、尺寸参数化**：`src/pages/index/index.ux` 顶部只有一行变体配置 `const VARIANT = {key, boardSize, saveDir, tileMax}`，派生 `BOARD_SIZE` / `CELL_COUNT` / `SAVE_DIR` / 存档 URI / 上限阈值；棋盘几何收敛到 `const GEOMETRY = {4: {...}, 5: {...}}` 一张表（每尺寸 × 胶囊屏 / 矩形屏 / 手表各一套 `cell/radius/font/cols/rows`），CSS 里两套尺寸族（`.cap4-*` / `.cap5-*` 等）同时存在，位置类名、字号、存档目录、位移动画全部按尺寸派生，不存在两份 index.ux。
+- **双尺寸几何表**：4×4 由原素材逐像素测量（胶囊屏格子 44、矩形屏 44、手表 41）；5×5 胶囊屏 210×210 格子 36 步长 40、矩形屏 196×202 格子 34 步长 38、手表 180×180 格子 32 步长 36。沿用上游“预计算坐标 + 绝对定位”，静态底图与移动动画共用同一套偏移。
+- **素材分目录不互相覆盖**：`src/common/` 保留 4×4 原版 6 张烤制网格与图标；5×5 的 6 张底图 + 带「5×5」角标的图标放在 `assets/board5/`，构建时同名覆盖到 staging 的 `src/common/`。`scripts/board-assets.py` 改为从 `GEOMETRY` 解析两套尺寸，子命令 `gen <size>` / `verify`（同时复测两套 12 张底图与几何对齐）/ `icons`（生成 5×5 图标）。
+- **4/5 位数降字号**：单格变窄后 4 位数与 5 位数逐级降一档字号，避免数字溢出格子；4×4 与 5×5 各自一套字号档位。
+- **模板固定 25 节点**：沿用上游“不依赖循环模板动态索引”的写法，`<text id="0..24">` 与 `md0..md24` / `tileClass0..tileClass24` 一一对应；4×4 时第 17~24 个节点不参与刷新、保持透明无字的初始类，因此不会出现空白格。
+- **存档隔离**：4×4 仍写 `internal://files/2048/game_data.json`，5×5 写 `internal://files/2048x5/game_data.json`，两个包互不读取对方存档。
+- **回归测试覆盖两套**：`npm test` 共 28 项，为每个变体各跑一遍（棋盘尺寸、存档校验与错尺寸存档拒绝、随机补子与无路可走、合并只合一次、切后台/销毁结算、损坏存档、串行写入、过期回调隔离、四方向合并穷举、三布局位移动画），另有 4 项跨变体断言（模板节点对应、4×4 多余节点不可见、CSS↔GEOMETRY 逐格一致、两变体包名/名称/版本/存档/几何隔离）。
 
 ## 应用信息
 
-- 应用名：2048N
-- 包名：me.cjack.b2048n
-- 当前版本：1.2.0
-- 应用说明：由CJackHwang基于上游B2048项目进行深度性能优化与拓展完善的版本
+两个变体可同时安装，包名与桌面名不同：
+
+| 变体 | 包名 | 桌面名 | 版本 | 存档目录 |
+| --- | --- | --- | --- | --- |
+| 4×4 原版 | `me.cjack.b2048n` | `2048N` | 1.2.0 / 114520 | `internal://files/2048` |
+| 5×5 | `me.cjack.b2048n5x5` | `2048N 5x5` | 1.2.0-gh1 / 114521 | `internal://files/2048x5` |
+
+应用说明：由CJackHwang基于上游B2048项目进行深度性能优化与拓展完善的版本（5×5 变体为 2048N 5x5 · 25 格棋盘）。
 
 ## 功能特性
 
 1. 游戏核心
-   - 5×5 棋盘（25 格）的 2048 合成逻辑
+   - 4×4 / 5×5 双变体的 2048 合成逻辑（5×5 变体为 25 格棋盘）
    - 当前分数与历史最高记录
    - 一步撤销
    - 自动保存游戏状态
@@ -121,7 +126,25 @@
 npm run build
 ```
 
-`npm run build` 默认生成 release/JSC 包且不启用 Protobuf 二进制模板。构建产物会输出到 `dist/` 目录，RPK 文件名会使用当前 manifest 中的包名和版本号。
+`npm run build` 默认生成 release/JSC 包且不启用 Protobuf 二进制模板，产物输出到 `dist/` 目录，RPK 文件名使用当前 manifest 中的包名和版本号（默认即 classic 4×4 版）。
+
+### 多变体构建（一条命令出两个包）
+
+同一份 `src/` 页面逻辑通过 `scripts/variants.json` 派生两个可并存安装的 RPK 变体：
+
+```bash
+npm run build:variants        # stage 两个变体并尝试打包
+python3 scripts/build-variants.py --stage-only   # 只做 staging，不调用打包工具链
+```
+
+脚本为每个变体在 `build/<key>/` 下重建一份干净 staging：拷入 `src/` 与工程文件、覆盖变体素材、改写页面单行 `VARIANT` 配置与 manifest 关键字段，并在 `build/<key>/build-meta.json` 记录元数据、manifest 关键字段与素材 md5。打包成功的 RPK 输出到 `dist-variants/`，文件名带版本号。
+
+| 变体 | 棋盘 | 包名 | 桌面名 | versionName | versionCode | 存档目录 | 素材目录 | 产物 RPK |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| classic | 4×4 原版 | `me.cjack.b2048n` | `2048N` | `1.2.0` | `114520` | `internal://files/2048` | `src/common/`（4×4 原图） | `2048N-4x4-v1.2.0.rpk` |
+| x5 | 5×5（25 格） | `me.cjack.b2048n5x5` | `2048N 5x5` | `1.2.0-gh1` | `114521` | `internal://files/2048x5` | `assets/board5/` | `2048N-5x5-v1.2.0-gh1.rpk` |
+
+本地缺少 aiot 打包工具链或签名证书时，脚本仍会完成 staging（目录、素材覆盖、`VARIANT` 行与 manifest 改写均可核对），打包步骤打印明确的 SKIP 原因与补齐方式后跳过，不会报错退出。本地补齐方式：在仓库根目录执行 `npm install` 安装 `aiot-toolkit` / `@aiot-toolkit/jsc`，并按下文「签名证书」准备 `sign/private.pem` 与 `sign/certificate.pem`；否则 RPK 由 GitHub Actions CI 在打 tag 时自动构建并上传两个带版本号的 artifact。
 
 ### 棋盘素材
 

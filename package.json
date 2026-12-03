@@ -11,6 +11,7 @@
     "build": "aiot release --enable-jsc",
     "build:compat": "aiot release",
     "build:debug": "aiot build",
+    "build:variants": "python3 scripts/build-variants.py",
     "release": "aiot release --enable-jsc",
     "test": "node --test test/*.test.cjs",
     "emulator": "node scripts/vela-emulator.js",

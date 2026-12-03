@@ -85,30 +85,43 @@
   
   var ls = 0,
       lhs = 0,
-      board = Array(5),
+      board = [],
       over = 0,
-      lm = Array(5)
+      lm = []
 
+  // @variant 单行变体配置：scripts/build-variants.py 按变体重写这一行，
+  // 4×4 原版与 5×5 版共用同一份页面逻辑，避免两份 index.ux 漂移。
+  const VARIANT = {"key":"classic","boardSize":4,"saveDir":"internal://files/2048","tileMax":65536};
   // 动画位移跟随棋盘行列坐标，避免每次移动读取布局尺寸。
-  const BOARD_SIZE = 5
-  const CELL_COUNT = 25
+  const BOARD_SIZE = VARIANT.boardSize
+  const CELL_COUNT = BOARD_SIZE * BOARD_SIZE
   const MOVE_DURATION = 110
-  const GAME_DATA_URI = 'internal://files/2048/game_data.json'
+  const SAVE_DIR = VARIANT.saveDir
+  const GAME_DATA_URI = SAVE_DIR + '/game_data.json'
+  const TILE_MAX = VARIANT.tileMax
   const MAX_SAFE_INTEGER = 9007199254740991
-  // 胶囊屏（Band9/10/11）棋盘：底图 210×210 面板，格子 36、间距 40、内边距 7。
-  const CAPSULE_CELL_STEP = 40
-  const CAPSULE_CELL_COL_BASE = 7
-  const CAPSULE_CELL_ROW_OFFSETS = [7, 47, 87, 127, 167]
-  // 矩形屏（9 Pro/10 Pro）棋盘：196×202 面板，格子 34、间距 38、内边距 5/8。
-  const RECT_CELL_STEP = 38
-  const RECT_CELL_COL_BASE = 5
-  const RECT_CELL_ROW_OFFSETS = [8, 46, 84, 122, 160]
-  // 红米手表6（432×514）watch-rect 棋盘：180×180，格子 32、间距 36、内边距 2。
-  const WATCH_CELL_STEP = 36
-  const WATCH_CELL_COL_BASE = 2
-  const WATCH_CELL_ROW_OFFSETS = [2, 38, 74, 110, 146]
-  let cellRowOffsets = CAPSULE_CELL_ROW_OFFSETS
-  let cellStepX = CAPSULE_CELL_STEP
+  // 两套尺寸的棋盘几何表（唯一来源）：格子尺寸/圆角/字号与逐格偏移都放这里，
+  // CSS 的 .cap4-*/.cap5-* 位置类、动画位移、以及 scripts/board-assets.py 画的底图
+  // 全部取自同一张表，改坐标只改这里再跑一次脚本。
+  // cell/radius/font 为设计像素；cols/rows 是相对棋盘盒左上角的逐格偏移（可不等距）。
+  const GEOMETRY = {
+      4: {
+          // 胶囊屏（Band9/10/11）：底图 210×210 面板，格子 44、列步长 48/49。
+          capsule: {cell: 44, radius: 13, font: 15, cols: [11, 60, 108, 156], rows: [10, 58, 106, 155]},
+          // 矩形屏（Band9 Pro/10 Pro）：196×202 面板。
+          rect: {cell: 44, radius: 13, font: 15, cols: [4, 52, 100, 148], rows: [5, 54, 103, 152]},
+          // 红米手表6（432×514）watch-rect：180×180 面板。
+          watch: {cell: 41, radius: 11, font: 13, cols: [2, 47, 92, 137], rows: [2, 47, 92, 137]}
+      },
+      5: {
+          capsule: {cell: 36, radius: 11, font: 12, cols: [7, 47, 87, 127, 167], rows: [7, 47, 87, 127, 167]},
+          rect: {cell: 34, radius: 10, font: 11, cols: [5, 43, 81, 119, 157], rows: [8, 46, 84, 122, 160]},
+          watch: {cell: 32, radius: 9, font: 10, cols: [2, 38, 74, 110, 146], rows: [2, 38, 74, 110, 146]}
+      }
+  }
+  const GEOM = GEOMETRY[BOARD_SIZE]
+  let cellColOffsets = GEOM.capsule.cols
+  let cellRowOffsets = GEOM.capsule.rows
   // Delay persistent writes until a short burst of moves has settled.
   // This keeps flash I/O and JSON allocation out of the active play path.
   const SAVE_DEBOUNCE = 800
@@ -192,16 +205,18 @@
       }
   }
 
-  // 每格的位置类名只与索引有关，先算一次，再拼颜色类，避免移动时重复拼接。
+  // 每格的位置类名只与索引和尺寸有关，先算一次，再拼颜色类，避免移动时重复拼接。
+  // 类名带尺寸前缀（cap4/cap5、rect4/rect5、watch4/watch5）：两套尺寸的 CSS 同时存在于
+  // 同一份样式表里，变体只决定加载哪一套，因此不需要为两个包维护两份样式。
   const CAPSULE_POSITION_CLASSES = Array(CELL_COUNT)
   const RECT_POSITION_CLASSES = Array(CELL_COUNT)
   const WATCH_POSITION_CLASSES = Array(CELL_COUNT)
   for (let cell = 0; cell < CELL_COUNT; cell++) {
       const col = cell % BOARD_SIZE
       const row = (cell - col) / BOARD_SIZE
-      CAPSULE_POSITION_CLASSES[cell] = " cap-col-" + col + " cap-row-" + row
-      RECT_POSITION_CLASSES[cell] = " rect-square rect-col-" + col + " rect-row-" + row
-      WATCH_POSITION_CLASSES[cell] = " watch-square watch-col-" + col + " watch-row-" + row
+      CAPSULE_POSITION_CLASSES[cell] = " cap" + BOARD_SIZE + "-col-" + col + " cap" + BOARD_SIZE + "-row-" + row
+      RECT_POSITION_CLASSES[cell] = " rect" + BOARD_SIZE + "-col-" + col + " rect" + BOARD_SIZE + "-row-" + row
+      WATCH_POSITION_CLASSES[cell] = " watch" + BOARD_SIZE + "-col-" + col + " watch" + BOARD_SIZE + "-row-" + row
   }
 
   // Reuse the class strings that are applied to the fixed 25 cells after a
@@ -209,9 +224,12 @@
   // 3 位数用基准字号，4/5 位数逐级降一档，窄格才不会溢出。
   for (let i = 0; i < TILE_PALETTE_VALUES.length; i++) {
       const value = TILE_PALETTE_VALUES[i]
-      const capSuffix = value > 9999 ? " cap-n5" : (value > 999 ? " cap-n4" : "")
-      const rectSuffix = value > 9999 ? " rect-n5" : (value > 999 ? " rect-n4" : "")
-      const watchSuffix = value > 9999 ? " watch-n5" : (value > 999 ? " watch-n4" : "")
+      const capSuffix = value > 9999 ? " cap" + BOARD_SIZE + "-n5" : (value > 999 ? " cap" + BOARD_SIZE + "-n4" : "")
+      const rectSuffix = value > 9999 ? " rect" + BOARD_SIZE + "-n5" : (value > 999 ? " rect" + BOARD_SIZE + "-n4" : "")
+      const watchSuffix = value > 9999 ? " watch" + BOARD_SIZE + "-n5" : (value > 999 ? " watch" + BOARD_SIZE + "-n4" : "")
+      const capCell = " cap" + BOARD_SIZE + "-cell"
+      const rectCell = " rect" + BOARD_SIZE + "-cell"
+      const watchCell = " watch" + BOARD_SIZE + "-cell"
       const lightClass = "square tile-light-" + value
       const darkClass = "square tile-dark-" + value
       const capLight = []
@@ -221,12 +239,12 @@
       const watchLight = []
       const watchDark = []
       for (let cell = 0; cell < CELL_COUNT; cell++) {
-          capLight[cell] = lightClass + capSuffix + CAPSULE_POSITION_CLASSES[cell]
-          capDark[cell] = darkClass + capSuffix + CAPSULE_POSITION_CLASSES[cell]
-          rectLight[cell] = lightClass + rectSuffix + RECT_POSITION_CLASSES[cell]
-          rectDark[cell] = darkClass + rectSuffix + RECT_POSITION_CLASSES[cell]
-          watchLight[cell] = lightClass + watchSuffix + WATCH_POSITION_CLASSES[cell]
-          watchDark[cell] = darkClass + watchSuffix + WATCH_POSITION_CLASSES[cell]
+          capLight[cell] = lightClass + capCell + capSuffix + CAPSULE_POSITION_CLASSES[cell]
+          capDark[cell] = darkClass + capCell + capSuffix + CAPSULE_POSITION_CLASSES[cell]
+          rectLight[cell] = lightClass + rectCell + rectSuffix + RECT_POSITION_CLASSES[cell]
+          rectDark[cell] = darkClass + rectCell + rectSuffix + RECT_POSITION_CLASSES[cell]
+          watchLight[cell] = lightClass + watchCell + watchSuffix + WATCH_POSITION_CLASSES[cell]
+          watchDark[cell] = darkClass + watchCell + watchSuffix + WATCH_POSITION_CLASSES[cell]
       }
       CAPSULE_LIGHT_TILE_CLASSES[value] = capLight
       CAPSULE_DARK_TILE_CLASSES[value] = capDark
@@ -306,13 +324,10 @@
                   vm.isWatchRect = width !== null && width >= 400 && (height === null || height > width)
                   if (vm.isWatchRect) vm.isRect = true
                   vm.isSmallPill = !vm.isWatchRect && width !== null && (width < 100 || (width >= 190 && width <= 194))
-                  // 胶囊屏（Band9 与 Band10/11）共用同一套 5×5 坐标；只有容器高度不同。
-                  cellRowOffsets = vm.isWatchRect
-                      ? WATCH_CELL_ROW_OFFSETS
-                      : (vm.isRect ? RECT_CELL_ROW_OFFSETS : CAPSULE_CELL_ROW_OFFSETS)
-                  cellStepX = vm.isWatchRect
-                      ? WATCH_CELL_STEP
-                      : (vm.isRect ? RECT_CELL_STEP : CAPSULE_CELL_STEP)
+                  // 胶囊屏（Band9 与 Band10/11）共用同一套坐标；只有容器高度不同。
+                  const layout = vm.isWatchRect ? GEOM.watch : (vm.isRect ? GEOM.rect : GEOM.capsule)
+                  cellColOffsets = layout.cols
+                  cellRowOffsets = layout.rows
                   rm0(vm, board)
                   deviceLoaded = true
                   maybeShowApp(vm, session)
@@ -628,14 +643,14 @@
 
   function loadGame(vm, onLoaded, session) {
       file.access({
-          uri: 'internal://files/2048',
+          uri: SAVE_DIR,
           success: () => {
               if (isCurrentPage(vm, session)) readGame(vm, onLoaded, session)
           },
           fail: () => {
               if (!isCurrentPage(vm, session)) return
               file.mkdir({
-                  uri: 'internal://files/2048',
+                  uri: SAVE_DIR,
                   success: () => readGame(vm, onLoaded, session),
                   // The directory may have appeared between access and mkdir.
                   fail: () => readGame(vm, onLoaded, session),
@@ -751,20 +766,20 @@
           for (var b = 0; BOARD_SIZE > b; b++) {
               const value = sm[i][b] || 0
               const text = value || ""
-              const paletteValue = value > 65536 ? 65536 : value
+              const paletteValue = value > TILE_MAX ? TILE_MAX : value
               const cachedClasses = activeTileClasses[paletteValue]
               let tileClass = cachedClasses && cachedClasses[a]
               if (!tileClass) {
-                  // 兜底：paletteValue 已钳到 65536，正常不会走到这里。
-                  const suffix = vm.isWatchRect
-                      ? (paletteValue > 9999 ? " watch-n5" : (paletteValue > 999 ? " watch-n4" : ""))
-                      : vm.isRect
-                          ? (paletteValue > 9999 ? " rect-n5" : (paletteValue > 999 ? " rect-n4" : ""))
-                          : (paletteValue > 9999 ? " cap-n5" : (paletteValue > 999 ? " cap-n4" : ""))
+                  // 兜底：paletteValue 已钳到 TILE_MAX，正常不会走到这里。
+                  const prefix = vm.isWatchRect ? "watch" : (vm.isRect ? "rect" : "cap")
+                  const suffix = paletteValue > 9999
+                      ? " " + prefix + BOARD_SIZE + "-n5"
+                      : (paletteValue > 999 ? " " + prefix + BOARD_SIZE + "-n4" : "")
                   const positionClass = vm.isWatchRect
                       ? WATCH_POSITION_CLASSES[a]
                       : (vm.isRect ? RECT_POSITION_CLASSES[a] : CAPSULE_POSITION_CLASSES[a])
-                  tileClass = "square tile-" + (vm.dark ? "dark-" : "light-") + paletteValue + suffix + positionClass
+                  tileClass = "square tile-" + (vm.dark ? "dark-" : "light-") + paletteValue
+                      + " " + prefix + BOARD_SIZE + "-cell" + suffix + positionClass
               }
               const textKey = CELL_TEXT_KEYS[a]
               const classKey = CELL_CLASS_KEYS[a]
@@ -999,7 +1014,7 @@
   }
 
   function queueAnimation(id1, id2) {
-      const dx = (id2 % BOARD_SIZE - id1 % BOARD_SIZE) * cellStepX
+      const dx = cellColOffsets[id2 % BOARD_SIZE] - cellColOffsets[id1 % BOARD_SIZE]
       const sourceRow = Math.floor(id1 / BOARD_SIZE)
       const targetRow = Math.floor(id2 / BOARD_SIZE)
       const dy = cellRowOffsets[targetRow] - cellRowOffsets[sourceRow]
@@ -1292,30 +1307,98 @@
   height: 210px;
   }
 
+  /* 与尺寸无关的格子基类：位置/字号/圆角由 .cap4-cell 等尺寸族提供。 */
   .square {
   position: absolute;
   margin-top: 0px;
   margin-left: 0px;
-  width: 36px;
-  height: 36px;
-  border-radius: 11px;
-  font-size: 12px;
   color: #59503f;
   font-weight: bold;
   text-align: center;
   }
 
-  /* 胶囊屏（Band9/10/11）：格子 36、间距 40、内边距 7。 */
-  .cap-col-0 { left: 7px; }
-  .cap-col-1 { left: 47px; }
-  .cap-col-2 { left: 87px; }
-  .cap-col-3 { left: 127px; }
-  .cap-col-4 { left: 167px; }
-  .cap-row-0 { top: 7px; }
-  .cap-row-1 { top: 47px; }
-  .cap-row-2 { top: 87px; }
-  .cap-row-3 { top: 127px; }
-  .cap-row-4 { top: 167px; }
+  /* @board-geometry:begin —— 两套尺寸的几何族，源为 script 里的 GEOMETRY 表；
+     test/index-logic.test.cjs 会逐格校验这里与 GEOMETRY 是否一致，改坐标请同时改表。 */
+  /* 4×4 原版（包 me.cjack.b2048n） */
+  .cap4-cell { width: 44px; height: 44px; border-radius: 13px; font-size: 15px; }
+  .cap4-col-0 { left: 11px; }
+  .cap4-col-1 { left: 60px; }
+  .cap4-col-2 { left: 108px; }
+  .cap4-col-3 { left: 156px; }
+  .cap4-row-0 { top: 10px; }
+  .cap4-row-1 { top: 58px; }
+  .cap4-row-2 { top: 106px; }
+  .cap4-row-3 { top: 155px; }
+  .cap4-n4 { font-size: 13px; }
+  .cap4-n5 { font-size: 11px; }
+
+  .rect4-cell { width: 44px; height: 44px; border-radius: 13px; font-size: 15px; }
+  .rect4-col-0 { left: 4px; }
+  .rect4-col-1 { left: 52px; }
+  .rect4-col-2 { left: 100px; }
+  .rect4-col-3 { left: 148px; }
+  .rect4-row-0 { top: 5px; }
+  .rect4-row-1 { top: 54px; }
+  .rect4-row-2 { top: 103px; }
+  .rect4-row-3 { top: 152px; }
+  .rect4-n4 { font-size: 13px; }
+  .rect4-n5 { font-size: 11px; }
+
+  .watch4-cell { width: 41px; height: 41px; border-radius: 11px; font-size: 13px; }
+  .watch4-col-0 { left: 2px; }
+  .watch4-col-1 { left: 47px; }
+  .watch4-col-2 { left: 92px; }
+  .watch4-col-3 { left: 137px; }
+  .watch4-row-0 { top: 2px; }
+  .watch4-row-1 { top: 47px; }
+  .watch4-row-2 { top: 92px; }
+  .watch4-row-3 { top: 137px; }
+  .watch4-n4 { font-size: 12px; }
+  .watch4-n5 { font-size: 10px; }
+  /* 5×5 版（包 me.cjack.b2048n5x5） */
+  .cap5-cell { width: 36px; height: 36px; border-radius: 11px; font-size: 12px; }
+  .cap5-col-0 { left: 7px; }
+  .cap5-col-1 { left: 47px; }
+  .cap5-col-2 { left: 87px; }
+  .cap5-col-3 { left: 127px; }
+  .cap5-col-4 { left: 167px; }
+  .cap5-row-0 { top: 7px; }
+  .cap5-row-1 { top: 47px; }
+  .cap5-row-2 { top: 87px; }
+  .cap5-row-3 { top: 127px; }
+  .cap5-row-4 { top: 167px; }
+  .cap5-n4 { font-size: 11px; }
+  .cap5-n5 { font-size: 9px; }
+
+  .rect5-cell { width: 34px; height: 34px; border-radius: 10px; font-size: 11px; }
+  .rect5-col-0 { left: 5px; }
+  .rect5-col-1 { left: 43px; }
+  .rect5-col-2 { left: 81px; }
+  .rect5-col-3 { left: 119px; }
+  .rect5-col-4 { left: 157px; }
+  .rect5-row-0 { top: 8px; }
+  .rect5-row-1 { top: 46px; }
+  .rect5-row-2 { top: 84px; }
+  .rect5-row-3 { top: 122px; }
+  .rect5-row-4 { top: 160px; }
+  .rect5-n4 { font-size: 10px; }
+  .rect5-n5 { font-size: 9px; }
+
+  .watch5-cell { width: 32px; height: 32px; border-radius: 9px; font-size: 10px; }
+  .watch5-col-0 { left: 2px; }
+  .watch5-col-1 { left: 38px; }
+  .watch5-col-2 { left: 74px; }
+  .watch5-col-3 { left: 110px; }
+  .watch5-col-4 { left: 146px; }
+  .watch5-row-0 { top: 2px; }
+  .watch5-row-1 { top: 38px; }
+  .watch5-row-2 { top: 74px; }
+  .watch5-row-3 { top: 110px; }
+  .watch5-row-4 { top: 146px; }
+  .watch5-n4 { font-size: 9px; }
+  .watch5-n5 { font-size: 8px; }
+
+  /* @board-geometry:end */
 
   /* Palette lives in CSS, so a move updates class names rather than parsing
      two inline colour styles for every cell. */
@@ -1447,23 +1530,6 @@
     width: 196px;
     height: 202px;
   }
-  /* 矩形屏 5×5：格子 34、间距 38、内边距 5/8。 */
-  .rect-square {
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
-    font-size: 11px;
-  }
-  .rect-col-0 { left: 5px; }
-  .rect-col-1 { left: 43px; }
-  .rect-col-2 { left: 81px; }
-  .rect-col-3 { left: 119px; }
-  .rect-col-4 { left: 157px; }
-  .rect-row-0 { top: 8px; }
-  .rect-row-1 { top: 46px; }
-  .rect-row-2 { top: 84px; }
-  .rect-row-3 { top: 122px; }
-  .rect-row-4 { top: 160px; }
   .rect-back {
     left: 8px;
     top: 6px;
@@ -1521,25 +1587,6 @@
     width: 180px;
     height: 180px;
   }
-  .watch-square {
-    position: absolute;
-    margin-top: 0px;
-    margin-left: 0px;
-    width: 32px;
-    height: 32px;
-    border-radius: 9px;
-    font-size: 10px;
-  }
-  .watch-col-0 { left: 2px; }
-  .watch-col-1 { left: 38px; }
-  .watch-col-2 { left: 74px; }
-  .watch-col-3 { left: 110px; }
-  .watch-col-4 { left: 146px; }
-  .watch-row-0 { top: 2px; }
-  .watch-row-1 { top: 38px; }
-  .watch-row-2 { top: 74px; }
-  .watch-row-3 { top: 110px; }
-  .watch-row-4 { top: 146px; }
   .watch-score {
     left: 44px;
     top: 4px;
@@ -1557,11 +1604,4 @@
   .watch-info { left: 154px; top: 214px; width: 48px; height: 34px; }
   .watch-back { left: 8px; top: 3px; width: 36px; height: 26px; }
 
-  /* 5×5 单格变窄：4 位数与 5 位数逐级降一档字号，保证不溢出格子。 */
-  .cap-n4 { font-size: 11px; }
-  .cap-n5 { font-size: 9px; }
-  .rect-n4 { font-size: 10px; }
-  .rect-n5 { font-size: 9px; }
-  .watch-n4 { font-size: 9px; }
-  .watch-n5 { font-size: 8px; }
   </style>

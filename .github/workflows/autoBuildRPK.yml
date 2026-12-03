@@ -12,14 +12,6 @@ jobs:
       TEMP_SIGN_DIR: ${{ github.workspace }}/.temp_sign
 
     steps:
-      # 0. 处理版本号（移除'v'前缀）
-      - name: Process version number
-        id: version
-        run: |
-          VERSION=${GITHUB_REF#refs/tags/v}
-          echo "version=${VERSION}" >> $GITHUB_ENV
-          echo "BUILD_OUTPUT=com.isotope.2048.band.${VERSION}.rpk" >> $GITHUB_ENV
-
       # 1. 代码检出（保留完整git历史）
       - name: Checkout code
         uses: actions/checkout@v4
@@ -70,10 +62,9 @@ jobs:
             echo "::warning::Key pair mismatch (proceeding with unsigned build)"
           fi
 
-      # 6. 构建RPK（根据密钥状态决定是否签名）
-      - name: Build RPK
+      # 6. 生成签名配置（脚本会把它拷进每个变体 staging 目录）
+      - name: Write aiot signing config
         run: |
-          # 创建临时配置文件
           cat > aiot.config.js <<EOF
           module.exports = {
             sign: {
@@ -82,26 +73,44 @@ jobs:
             }
           }
           EOF
-          
-          # 执行构建
-          if grep -q "BEGIN PRIVATE KEY" $TEMP_SIGN_DIR/private.pem; then
-            echo "::info::Building signed RPK package"
-            ./node_modules/.bin/aiot build
-          else
-            echo "::warning::Building unsigned RPK due to invalid signing key"
-            ./node_modules/.bin/aiot build
-          fi
-          
-          # 检查构建产物是否存在
-          if ! ls dist/*.rpk 1> /dev/null 2>&1; then
-            echo "::error::No RPK file generated in dist directory"
-            exit 1
-          fi
-          
-          # 重命名输出文件
-          mv dist/*.rpk ${{ env.BUILD_OUTPUT }}
 
-      # 7. 精确匹配的更新日志生成
+      # 7. 一次构建两个变体（classic 4×4 / x5 5×5）
+      - name: Build both variants
+        run: npm run build:variants
+
+      # 8. 导出两个变体的 artifact 名与 RPK 路径（版本号取自 variants.json）
+      - name: Export variant artifact names
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          variants = json.loads(Path("scripts/variants.json").read_text(encoding="utf-8"))
+          lines = []
+          for key, meta in variants.items():
+              stem = Path(meta["artifacts"]).name
+              name = f"{stem}-v{meta['versionName']}"
+              lines.append(f"{key.upper()}_ARTIFACT={name}")
+              lines.append(f"{key.upper()}_RPK={meta['artifacts']}/{name}.rpk")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
+              f.write("\n".join(lines) + "\n")
+          PY
+
+      # 9. 上传两个独立 artifact（名字带版本号）
+      - name: Upload 4x4 RPK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.CLASSIC_ARTIFACT }}
+          path: dist-variants/2048N-4x4/*.rpk
+
+      - name: Upload 5x5 RPK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.X5_ARTIFACT }}
+          path: dist-variants/2048N-5x5/*.rpk
+
+      # 10. 精确匹配的更新日志生成
       - name: Generate precise changelog
         id: changelog
         run: |
@@ -113,7 +122,7 @@ jobs:
             jq -r '.[].tag_name' | \
             grep -v "${{ github.ref_name }}" | \
             head -n 1 || echo "")
-          
+
           # 设置日志范围
           if [ -z "$PREV_RELEASE" ]; then
             echo "没有找到之前的release，从初始提交开始生成日志"
@@ -121,40 +130,40 @@ jobs:
           else
             CHANGELOG_RANGE="$PREV_RELEASE..${{ github.ref_name }}"
           fi
-          
+
           # 生成标题
           echo "CHANGELOG_TITLE=## 📝 更新日志 ${PREV_RELEASE:-初始版本} → ${{ github.ref_name }}" >> $GITHUB_ENV
-          
+
           # 生成内容（修复heredoc语法问题）
           CHANGELOG_CONTENT=$(git log --pretty=format:"- **%s**%n  贡献者：%an <%ae>%n  提交时间：%ad%n  %b" \
             --date=format:"%Y-%m-%d %H:%M:%S" \
             $CHANGELOG_RANGE | \
             sed '/^  $/d' | \
             sed 's/^  $$BUG$$/[BUG]/')
-          
+
           # 使用环境变量存储内容
           echo "CHANGELOG_BODY<<EOF" >> $GITHUB_ENV
           echo "$CHANGELOG_CONTENT" >> $GITHUB_ENV
           echo "EOF" >> $GITHUB_ENV
 
-      # 8. 获取构建元数据
+      # 11. 获取构建元数据
       - name: Gather metadata
         id: meta
         run: |
           # 构建时间（UTC+8）
           echo "time=$(TZ='Asia/Shanghai' date '+%Y-%m-%d %H:%M:%S')" >> $GITHUB_OUTPUT
-          
+
           # 签名状态
           if grep -q "BEGIN PRIVATE KEY" $TEMP_SIGN_DIR/private.pem; then
             echo "sign_status=已签名 (Signed)" >> $GITHUB_OUTPUT
           else
             echo "sign_status=未签名 (Unsigned)" >> $GITHUB_OUTPUT
           fi
-          
+
           # 获取commit短ID
           echo "short_sha=$(git rev-parse --short ${{ github.sha }})" >> $GITHUB_OUTPUT
 
-      # 9. 创建格式化的GitHub Release
+      # 12. 创建格式化的GitHub Release（附带两个变体 RPK）
       - name: Create Formatted Release
         uses: softprops/action-gh-release@v1
         env:
@@ -171,7 +180,11 @@ jobs:
             - 🏷️ 标签: ${{ github.ref_name }}
             - 🔗 提交: [${{ steps.meta.outputs.short_sha }}](https://github.com/${{ github.repository }}/commit/${{ github.sha }})
             - 🔐 签名状态: ${{ steps.meta.outputs.sign_status }}
-            - 📦 构建产物: ${{ env.BUILD_OUTPUT }}
-          files: ${{ env.BUILD_OUTPUT }}
+            - 📦 构建产物:
+              - ${{ env.CLASSIC_RPK }}
+              - ${{ env.X5_RPK }}
+          files: |
+            ${{ env.CLASSIC_RPK }}
+            ${{ env.X5_RPK }}
           draft: false
           prerelease: false
