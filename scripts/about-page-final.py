@@ -57,7 +57,7 @@ def build(screen, theme):
     d = ImageDraw.Draw(img, "RGBA")
     pad_x = 16 if scr["tight"] else 22
     content_w = 212 - pad_x * 2
-    y = 20.0
+    y = 18.0
     marks = []
 
     def text(s, size, color, bold=True, x=pad_x, line=None, align_right=False):
@@ -92,23 +92,23 @@ def build(screen, theme):
 
     # 标题区
     head_top = y
-    text("关于", 18, th["fg"], line=24)
+    text("关于", 18, th["fg"], line=25)
     y = head_top
     text(f"v{VER}", 11, th["dim"], bold=False, line=16, align_right=True)
-    y = head_top + 24
+    y = head_top + 25
     y += 8
     rule()
 
     def section(title):
         nonlocal y
-        y += 14
-        text(title, 13.5, th["dim"], line=18)
+        y += 12
+        text(title, 13.5, th["dim"], line=19)
 
     def body(s, dim=False):
         nonlocal y
-        y += 3 if not dim else 2
+        y += 2
         text(s, 12 if not dim else 11, th["dim"] if dim else th["fg"], bold=not dim,
-             line=17 if not dim else 16)
+             line=18 if not dim else 16)
 
     section("玩法")
     body("25 格 · 滑动合并同数")
@@ -118,7 +118,7 @@ def build(screen, theme):
     for label, on in (("黑暗模式", theme == "dark"), ("动画效果", True), ("累加计分", True)):
         y += 2
         row_top = y
-        text(label, 12, th["fg"], line=17)
+        text(label, 12, th["fg"], line=18)
         y = row_top
         switch(on)
         y = row_top + 28
@@ -160,7 +160,7 @@ def sheet():
     d.text((PAD, 10), "「关于」页终版（方案 B 分区列表）· 按上线 CSS 数值渲染", font=f_t, fill=(25, 25, 25))
     d.text((PAD, 42), f"版本号读自 manifest.json：v{VER}（页面读 APP_VERSION 常量，test 守护三处一致）",
            font=f_s, fill=(110, 110, 110))
-    d.text((PAD, 62), "字号 标题18 / 段标题13.5 / 正文12 / 辅助11；行高 24 / 18 / 17 / 16；边距 16（手表）· 22（胶囊）",
+    d.text((PAD, 62), "字号 标题18 / 段标题13.5 / 正文12 / 辅助11；行高 25 / 19 / 18 / 16（1.39–1.50×）；边距 16（手表）· 22（胶囊）",
            font=f_s, fill=(110, 110, 110))
     d.text((PAD, 80), "配色 亮 #EFE5DA + #59503f（6.39:1）· 暗 #111111 + #EFE5DA（15.2:1）；开关 on 亮 #ff865d / 暗 #ebc22c",
            font=f_s, fill=(110, 110, 110))

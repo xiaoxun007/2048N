@@ -155,15 +155,34 @@ npm run emulator -- --device bandpro --once
 
 - 整页纵向 flex：标题区（「关于」+ 版本号，`justify-content: space-between`）→ 玩法 / 设置 / 关于 / 致谢四段，段与段之间用一条 1px 分隔线或留白隔开。
 - 三个开关保留原逻辑 `changeMode` / `changeAni` / `changeScoreMode`，素材换成一个整行可点的 `div.about-row` + `div.sw`（轨道 30×18、圆点 12，on 时圆点 `left: 15px`）。行高 28 设计像素，手表扬 ≈57 物理 px，远高于 40 的触控下限。
-- 字号按 212 设计宽的实测约束取：标题 18（手表≈37 物理 px）、段标题 13.5、正文 12（≈24.5）、辅助 11（≈22），行高 24 / 18 / 17 / 16（1.33~1.4×）；边距胶囊 22、矩形屏与手表 16。
+- 字号按 212 设计宽的实测约束取：标题 18（手表≈37 物理 px）、段标题 13.5、正文 12（≈24.5）、辅助 11（≈22），行高 25 / 19 / 18 / 16（1.39~1.50×）；边距胶囊 22、矩形屏与手表 16。行高不能再往下压，原因见下面「gh3 真机回归」一节。
 - 配色没有新造一套，全部取自现有方块色：亮色底 `#EFE5DA`（tile-light-2）配正文 `#59503f`（6.39:1）、次要 `rgba(89,80,63,.72)`（3.3:1）、开关 on `#ff865d`（tile-light-32）；暗色底 `#111111` 配正文 `#EFE5DA`（15.2:1）、次要 62%、开关 on `#ebc22c`。`.menu-overlay` 原来写死 `#111111`，现在拆成 `.overlay-light` / `.overlay-dark` 跟主题走——注意棋盘底 `#bbada0` 不能当关于页底色，正文对比度只有 3.63:1、次要 2.07:1、`#ebc22c` 更是 1.28:1，实测不可用。
 - 版本号不再写死在模板里：`APP_VERSION` 常量进 `data.appVersion`，`test/index-logic.test.cjs` 的两个用例守护「常量 = manifest.versionName = package.json version」且 `versionCode` 同步递增。
 
 包体：`about.png` 在 RPK 内压缩后占 37,150 B（原包 109,453 B 的 33.9%），加上开关改 CSS 后一起删掉的 `true/false.png`（合计 2,475 B），RPK 从 109,453 B 降到 70,380 B（−39,073 B / −35.7%），条目 27 → 24。
 
-容量：按字号实测内容高 409 设计像素。手表（可视 252）首屏完整呈现标题、玩法与三个开关，滚动约 1 屏看到「关于/致谢」；胶囊屏（520）单屏放得下，占 79%。
+容量：按最终字号实测内容高 404 设计像素。手表（可视 252）首屏呈现标题、玩法与三个开关（下滑一屏才是「关于/致谢」，占 160%），胶囊屏（520）单屏放得下，占 78%。
 
 对照图：`python3 scripts/about-page-final.py`（`--report` 打印内容高度与占比）生成 `docs/about-page-final.png`，按上线 CSS 数值渲染 432×514 与 212×520 的亮/暗四联。选型阶段的三个方案稿见 `docs/about-redesign-preview.png`（`scripts/about-redesign-preview.py`），规范依据见 `docs/about-page-research.md`。
+
+#### gh3 真机回归：行盒被 flex 压缩，字被切成条
+
+1.2.0-gh3 装机后（红米手表6、亮色主题）关于页出现三个症状：每行字只剩一条细带（上下被切）、段与段互相压住、整页滑不动。真机照片量出来的「可见墨迹高 / 应有墨迹高」：段标题 19%、正文与辅助 35%、标题 65%、开关行 90%、版本号 100%。
+
+根因不在字号，也不在「`line-height` 小于 `font-size`」——gh3 的实际值是 h1 18/24（1.33×）、ver 11/16（1.45×）、sect 13.5/18（1.33×）、body 12/17（1.42×）、dim 11/16（1.45×）、name 12/17（1.42×），全部 ≥1.33×。真正的原因是结构：
+
+- `.about-wrap` 是 `display: flex; flex-direction: column`，但**没写 `flex-shrink: 0`**。`<scroll class="menu-content">` 的内容视图高度锁在可视区（252 设计 px），纵列里 12 个子项按默认 `flex-shrink: 1` 被等比压缩，行盒（Vela 里就是 `line-height`）从 17~24 掉到字高以下 → 文字被节点边界裁掉，只剩顶部一条。
+- 又因为内容被压到「刚好塞满」容器，`scroll` 判定没有可滚动内容 → 整页滑不动。症状 3 和症状 1、2 是同一个原因的两种表现。
+- `.about-row` 写死 `height: 28px`：这一行有自己的盒，`align-items: center` 让文字居中其中，所以是这页唯一近乎完整的文字（实测 90%）——反过来印证「差异来自是否被压缩，而不是字号」。
+
+修复（1.2.0-gh3 之后的本地版本，尚未发版）：
+
+- `.about-wrap` 加 `flex-shrink: 0`，高度自适应；内容 404 > 可视 252 自然溢出，交给外层 `scroll`。
+- 所有文字与行容器（`.about-h1/.about-ver/.about-sect/.about-body/.about-dim/.about-name/.about-head/.about-row/.about-rule/.sw`）一律 `flex-shrink: 0`，不再参与任何压缩。
+- 行高抬到 1.39~1.50×（18→25、13.5→19、12→18、11→16），行盒相对 0.88 em 墨迹留 6~9px 余量（见 `scripts/about-linebox-fix.py --report`）。
+- `.about-row` 去掉 `height: 28px`，改 `padding: 5px 0` 撑出 28px 行高（手表扬 ≈57 物理 px）；段间留白 14→12、正文 `margin-top` 3→2。
+- 回归断言：`test/index-logic.test.cjs` 里新增「关于页：行盒不被压扁」用例——六个文字类的 `line-height` 必须 ≥1.35× `font-size`、不得写死 `height`、必须 `flex-shrink: 0`；`.about-wrap/.about-head/.about-row` 不得写死 `height`；`.menu-content` 必须 `height: 100%`。
+- 复现与修复对照图：`python3 scripts/about-linebox-fix.py` → `docs/about-linebox-fix.png`（真机实拍 vs 修复后 432×514 首屏/下滑一屏，含行盒边界与墨迹上下参考线，以及 3.2× 的「模拟裁切」条）。
 
 风险：① 系统字体是 MiSans，本机渲染用 Noto 近似，宽度可能差 ±5%，最宽一行 167/180 设计 px，实现时每行都留了 ≥13px 余量；② Vela 只支持 flex 且无 `z-index`，这页没有叠层，全部纵向流式；③ 亮色主题下整页变米色是刻意的（原来恒暗），若观感不接受，改回恒暗只需把 `.overlay-light` 换成 `#111111` 并同步正文色；④ 首次真机进入需确认 `scroll` 高度与 `line-height` 光学居中，必要时按按钮那节的做法补 0.2~0.5px `padding-top`。
 

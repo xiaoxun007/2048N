@@ -367,8 +367,8 @@ test('数字光学居中：padding 补偿后三布局 1–6 位的 Δy/Δx 收�
 test('包名、桌面名、版本、存档目录与网格尺寸为 5×5 单包配置', () => {
   assert.equal(manifest.package, 'me.cjack.b2048n5x5')
   assert.equal(manifest.name, '2048N 5x5')
-  assert.equal(manifest.versionName, '1.2.0-gh3')
-  assert.equal(manifest.versionCode, 114523)
+  assert.equal(manifest.versionName, '1.2.0-gh4')
+  assert.equal(manifest.versionCode, 114524)
   assert.equal(manifest.description, '2048N 5x5 · 25 格棋盘')
   assert.equal(manifest.icon, '/common/logo.png')
   assert.equal(manifest.config.designWidth, 212)
@@ -674,7 +674,7 @@ test('版本号：页面显示、manifest、package.json 三处一致', () => {
   assert.equal(pkg.version, manifest.versionName, 'package.json version 与 manifest.versionName 不一致')
   // 版本号必须同步升 versionCode，不能只改名。
   assert.ok(manifest.versionCode > 114522, 'versionCode 未随版本号递增')
-  assert.equal(manifest.versionCode, 114523, 'versionCode 应与本次升版一致')
+  assert.equal(manifest.versionCode, 114524, 'versionCode 应与本次升版一致')
 })
 
 test('关于页：长图与开关位图已移除，改为矢量分区列表', () => {
@@ -693,4 +693,43 @@ test('关于页：长图与开关位图已移除，改为矢量分区列表', ()
     assert.ok(template.includes(`>${section}</text>`), `关于页应含「${section}」分区`)
   }
   assert.ok(/overlay-light|overlay-dark/.test(source), 'menu-overlay 底色应跟主题走')
+})
+
+// gh3 实机回归：关于页每行字被上下切半、段间重叠、整页不能滚。
+// 根因不是字号，而是 .about-wrap 是 flex 纵列却没写 flex-shrink: 0，
+// scroll 的内容视图把 12 个子项等比压扁到可视高（252）以下，行盒掉到字高以下。
+// 这条断言把三件事固定住：行高 ≥1.35× 字号、文字与容器都不写死 height、都不许被压缩。
+test('关于页：行盒不被压扁（line-height ≥1.35× 字号，容器无固定 height）', () => {
+  const style = styleBlock()
+  const rules = {}
+  const ruleRe = /\.(about-[a-z0-9-]+)\s*\{([^}]*)\}/g
+  let match
+  while ((match = ruleRe.exec(style))) rules[match[1]] = match[2]
+
+  const TEXT_CLASSES = ['about-h1', 'about-ver', 'about-sect', 'about-body', 'about-dim', 'about-name']
+  for (const cls of TEXT_CLASSES) {
+    const block = rules[cls]
+    assert.ok(block, `样式缺少 .${cls}`)
+    const font = /font-size\s*:\s*(-?\d+(?:\.\d+)?)px/.exec(block)
+    const line = /line-height\s*:\s*(-?\d+(?:\.\d+)?)px/.exec(block)
+    assert.ok(font, `.${cls} 缺少 font-size`)
+    assert.ok(line, `.${cls} 必须显式给 line-height（Vela 用它当行盒高度）`)
+    const ratio = Number(line[1]) / Number(font[1])
+    assert.ok(ratio >= 1.35, `.${cls} 行高 ${line[1]}px / 字号 ${font[1]}px = ${ratio.toFixed(2)}，低于 1.35 会切笔画`)
+    assert.ok(!/(^|[\s;])height\s*:/.test(block), `.${cls} 不应写死 height，行盒会被裁`)
+    assert.ok(/flex-shrink\s*:\s*0/.test(block), `.${cls} 必须 flex-shrink: 0，否则被 scroll 容器压扁`)
+  }
+
+  // 文字行容器（换行/开关行）同样不许固定高度或允许压缩；行高交给 padding 撑。
+  for (const cls of ['about-wrap', 'about-head', 'about-row']) {
+    const block = rules[cls]
+    assert.ok(block, `样式缺少 .${cls}`)
+    assert.ok(!/(^|[\s;])height\s*:/.test(block), `.${cls} 不应写死 height，改用 padding 撑高`)
+    assert.ok(/flex-shrink\s*:\s*0/.test(block), `.${cls} 必须 flex-shrink: 0`)
+  }
+
+  // 滚动容器必须把高度锁在可视区（内容超出才滚），内容块自身高度自适应。
+  const scrollBlock = /\.menu-content\s*\{([^}]*)\}/.exec(style)
+  assert.ok(scrollBlock, '样式缺少 .menu-content')
+  assert.ok(/height\s*:\s*100%/.test(scrollBlock[1]), '.menu-content 应锁 100% 可视高，交由 scroll 承接溢出')
 })
